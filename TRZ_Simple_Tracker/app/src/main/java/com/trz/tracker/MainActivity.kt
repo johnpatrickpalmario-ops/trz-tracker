@@ -73,52 +73,25 @@ class MainActivity : Activity() {
 
         setContentView(scroll)
 
-        // LARGE TRZ LOGO
-       val bannerBitmap = assets.open("trz_banner.png").use {
-    android.graphics.BitmapFactory.decodeStream(it)
-}
+        // FULL-WIDTH TRZ TRACKER BANNER
+        val bannerBitmap = assets.open("trz_banner.png").use {
+            android.graphics.BitmapFactory.decodeStream(it)
+        }
 
-val banner = ImageView(this).apply {
-    setImageBitmap(bannerBitmap)
-    scaleType = ImageView.ScaleType.FIT_CENTER
-    adjustViewBounds = true
-}
-
-root.addView(
-    banner,
-    LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT,
-        dp(230)
-    ).apply {
-        bottomMargin = dp(12)
-    }
-)
-            }
-        )
-
-        // TRZ TRACKER TITLE
-        root.addView(
-            text("TRZ TRACKER", 34, red, true).apply {
-                gravity = Gravity.CENTER
-                typeface = Typeface.create(
-                    "sans-serif-black",
-                    Typeface.BOLD_ITALIC
-                )
-            },
-            matchWrap()
-        )
+        val banner = ImageView(this).apply {
+            setImageBitmap(bannerBitmap)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+        }
 
         root.addView(
-            text(
-                "T A M I Y A   R A C I N G   Z O N E",
-                13,
-                white,
-                true
+            banner,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(230)
             ).apply {
-                gravity = Gravity.CENTER
-                setPadding(0, dp(2), 0, dp(18))
-            },
-            matchWrap()
+                bottomMargin = dp(12)
+            }
         )
 
         // MAIN TRACKER CARD
