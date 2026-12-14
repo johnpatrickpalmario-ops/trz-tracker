@@ -46,14 +46,31 @@ class MainActivity : Activity() {
     }
 
     private fun buildScreen() {
-        val scroll = ScrollView(this).apply { setBackgroundColor(bg) }
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(18), dp(18), dp(28)) }
-        scroll.addView(root); setContentView(scroll)
+        val logoBitmap = assets.open("trz_logo.png").use {
+    android.graphics.BitmapFactory.decodeStream(it)
+}
+val logo = ImageView(this).apply {
+    setImageBitmap(logoBitmap)
+    scaleType = ImageView.ScaleType.FIT_CENTER
+}
+root.addView(logo, LinearLayout.LayoutParams(-1, dp(190)).apply {
+    bottomMargin = dp(0)
+})
 
-        val logoBitmap = assets.open("trz_logo.png").use { android.graphics.BitmapFactory.decodeStream(it) }
-        val logo = ImageView(this).apply { setImageBitmap(logoBitmap); scaleType = ImageView.ScaleType.FIT_CENTER }
-        root.addView(logo, LinearLayout.LayoutParams(-1, dp(112)).apply { bottomMargin = dp(12) })
-
+root.addView(
+    text("TRZ TRACKER", 34, red, true).apply {
+        gravity = Gravity.CENTER
+        typeface = Typeface.create("sans-serif-black", Typeface.BOLD_ITALIC)
+    },
+    matchWrap()
+)
+root.addView(
+    text("T A M I Y A   R A C I N G   Z O N E", 13, white, true).apply {
+        gravity = Gravity.CENTER
+        setPadding(0, dp(2), 0, dp(16))
+    },
+    matchWrap()
+)
         val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(16), dp(14), dp(16)); background = rounded(panel, 24) }
         root.addView(card, matchWrap())
 
