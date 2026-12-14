@@ -82,108 +82,104 @@ class MainActivity : Activity() {
             )
         }
 
-        showTrzSplash()
+        showBootSplash()
     }
 
-    private fun showTrzSplash() {
-        val splash = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+    private fun showBootSplash() {
+        @Suppress("DEPRECATION")
+        window.setFlags(
+            android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN,
+            android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN
+        )
+
+        val splashRoot = android.widget.FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
-            setPadding(dp(24), dp(20), dp(24), dp(20))
         }
 
-        val logo = ImageView(this).apply {
+        val wallpaper = ImageView(this).apply {
             try {
                 setImageDrawable(
-                    assets.open("trz.banner.png").use { stream ->
-                        android.graphics.drawable.Drawable.createFromStream(stream, null)
+                    assets.open("trz.boot.png").use {
+                        android.graphics.drawable.Drawable.createFromStream(it, null)
                     }
                 )
             } catch (e: Exception) {
-                // Keep the splash usable if the banner asset is missing.
                 setBackgroundColor(Color.BLACK)
             }
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            adjustViewBounds = true
+            scaleType = ImageView.ScaleType.FIT_XY
             alpha = 0f
-            scaleX = 0.94f
-            scaleY = 0.94f
-            contentDescription = "TRZ Tracker"
+            contentDescription = "TRZ Tracker startup screen"
         }
 
-        splash.addView(
-            logo,
-            LinearLayout.LayoutParams(
+        splashRoot.addView(
+            wallpaper,
+            android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(220)
+                ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
 
-        val loadingText = TextView(this).apply {
-            text = "INITIALIZING TRZ TRACKER"
-            textSize = 13f
-            letterSpacing = 0.16f
+        val loading = TextView(this).apply {
+            text = "INITIALIZING TRZ TRACKER..."
+            textSize = 11f
+            letterSpacing = 0.18f
             gravity = Gravity.CENTER
-            setTextColor(white)
-            typeface = Typeface.DEFAULT_BOLD
-            alpha = 0.45f
-            setPadding(0, dp(22), 0, dp(14))
+            setTextColor(Color.WHITE)
+            setShadowLayer(dp(5).toFloat(), 0f, 0f, Color.BLACK)
         }
-        splash.addView(loadingText, matchWrap())
 
         val progress = ProgressBar(
-            this,
-            null,
-            android.R.attr.progressBarStyleHorizontal
+            this, null, android.R.attr.progressBarStyleHorizontal
         ).apply {
             isIndeterminate = true
             progressTintList = android.content.res.ColorStateList.valueOf(red)
-            indeterminateTintList = android.content.res.ColorStateList.valueOf(red)
         }
-        splash.addView(
-            progress,
-            LinearLayout.LayoutParams(dp(190), dp(5))
+
+        val bottomPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(28), dp(8), dp(28), dp(24))
+            addView(loading, matchWrap())
+            addView(progress, LinearLayout.LayoutParams(
+                dp(190), dp(4)
+            ).apply { topMargin = dp(12) })
+        }
+
+        splashRoot.addView(
+            bottomPanel,
+            android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM
+            )
         )
 
-        setContentView(splash)
+        setContentView(splashRoot)
 
-        logo.animate()
+        wallpaper.animate()
             .alpha(1f)
-            .scaleX(1f)
-            .scaleY(1f)
-            .setDuration(750L)
+            .scaleX(1.025f)
+            .scaleY(1.025f)
+            .setDuration(900)
             .start()
 
-        loadingText.animate()
-            .alpha(1f)
-            .setDuration(650L)
-            .withEndAction {
-                loadingText.animate()
-                    .alpha(0.45f)
-                    .setDuration(650L)
-                    .withEndAction {
-                        if (!isFinishing && !isDestroyed) {
-                            loadingText.animate().alpha(1f).setDuration(650L).start()
-                        }
-                    }
-                    .start()
+        android.os.Handler(mainLooper).postDelayed({
+            @Suppress("DEPRECATION")
+            window.clearFlags(
+                android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN
+            )
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                window.setDecorFitsSystemWindows(true)
             }
-            .start()
-
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-            if (!isFinishing && !isDestroyed) {
-                buildScreen()
-                renderHistory()
-                animateMainScreenEntrance()
-            }
-        }, 2000L)
+            buildScreen()
+            renderHistory()
+            animateTrackerEntrance()
+        }, 2500L)
     }
 
-    private fun animateMainScreenEntrance() {
+    private fun animateTrackerEntrance() {
         val content = findViewById<ViewGroup>(android.R.id.content)
-            .getChildAt(0) ?: return
-
+            ?.getChildAt(0) ?: return
         content.alpha = 0f
         content.translationY = dp(24).toFloat()
         content.animate()
