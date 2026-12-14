@@ -1,3 +1,4 @@
+
 package com.trz.tracker
 
 import android.app.Activity
@@ -251,7 +252,7 @@ class MainActivity : Activity() {
         )
 
     private fun weighted() =
-        LinearLayout.LayoutParams(0, dp(172), 1f)
+        LinearLayout.LayoutParams(0, dp(142), 1f)
 
     private fun weightedSmall() =
         LinearLayout.LayoutParams(0, -2, 1f)
@@ -343,7 +344,7 @@ class MainActivity : Activity() {
         // FORM CARD
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(18))
+            setPadding(dp(16), dp(16), dp(16), dp(16))
             background = carbonPanel(28)
         }
 
@@ -355,8 +356,8 @@ class MainActivity : Activity() {
         card.addView(
             carName,
             matchWrap().apply {
-                height = dp(58)
-                bottomMargin = dp(14)
+                height = dp(54)
+                bottomMargin = dp(12)
             }
         )
 
@@ -390,8 +391,8 @@ class MainActivity : Activity() {
         card.addView(
             note,
             matchWrap().apply {
-                height = dp(58)
-                topMargin = dp(14)
+                height = dp(54)
+                topMargin = dp(12)
             }
         )
 
@@ -403,8 +404,8 @@ class MainActivity : Activity() {
         card.addView(
             save,
             matchWrap().apply {
-                topMargin = dp(16)
-                height = dp(66)
+                topMargin = dp(14)
+                height = dp(58)
             }
         )
 
@@ -420,8 +421,8 @@ class MainActivity : Activity() {
         card.addView(
             clear,
             matchWrap().apply {
-                topMargin = dp(10)
-                height = dp(60)
+                topMargin = dp(8)
+                height = dp(54)
             }
         )
 
@@ -429,7 +430,7 @@ class MainActivity : Activity() {
         val stats = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, dp(18), 0, dp(4))
+            setPadding(0, dp(14), 0, dp(2))
         }
 
         bestSpeed = text("BEST SPEED: -- km/h", 12, muted, true)
@@ -452,13 +453,13 @@ class MainActivity : Activity() {
         // HISTORY TITLE
         trackerScreen.addView(
             text(
-                "RUN HISTORY   鈥�   BEST SPEED   鈥�   PREVIOUS RECORDS",
+                "RUN HISTORY   •   BEST SPEED   •   PREVIOUS RECORDS",
                 13,
                 silver,
                 true
             ).apply {
                 gravity = Gravity.CENTER
-                setPadding(0, dp(24), 0, dp(14))
+                setPadding(0, dp(18), 0, dp(12))
             }
         )
 
@@ -470,7 +471,7 @@ class MainActivity : Activity() {
 
         trackerScreen.addView(
             text(
-                "LOCAL DATA  鈥�  YOUR RECORDS STAY ON THIS DEVICE",
+                "LOCAL DATA  •  YOUR RECORDS STAY ON THIS DEVICE",
                 9,
                 muted,
                 false
@@ -521,7 +522,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(0, dp(54), 1f))
         timerScreen.addView(bottomButtons, matchWrap())
 
-        timerScreen.addView(text("LAP HISTORY  鈥�  BEST LAP", 13, muted, true).apply {
+        timerScreen.addView(text("LAP HISTORY  •  BEST LAP", 13, muted, true).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(26), 0, dp(12))
         })
@@ -649,12 +650,12 @@ class MainActivity : Activity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(8), dp(15), dp(8), dp(13))
+            setPadding(dp(8), dp(12), dp(8), dp(10))
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(49, 52, 57), Color.rgb(35, 38, 43))).apply { cornerRadius = dp(24).toFloat() }
         }
 
         box.addView(
-            text(label, 17, white, true).apply {
+            text(label, 16, white, true).apply {
                 gravity = Gravity.CENTER
                 letterSpacing = 0.10f
             }
@@ -674,10 +675,10 @@ class MainActivity : Activity() {
             input,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(58)
+                dp(50)
             ).apply {
-                topMargin = dp(12)
-                bottomMargin = dp(8)
+                topMargin = dp(10)
+                bottomMargin = dp(6)
             }
         )
 
@@ -708,8 +709,18 @@ class MainActivity : Activity() {
             setTextColor(textColor)
             isAllCaps = true
             letterSpacing = 0.07f
-            background = carbonButton(color, 13)
-            elevation = dp(3).toFloat()
+            background = when (label.trim()) {
+                "SAVE RUN" -> GradientDrawable().apply {
+                    setColor(Color.rgb(245, 0, 28))
+                    cornerRadius = dp(18).toFloat()
+                }
+                "CLEAR RECORDS" -> GradientDrawable().apply {
+                    setColor(Color.rgb(61, 64, 69))
+                    cornerRadius = dp(18).toFloat()
+                }
+                else -> carbonButton(color, 13)
+            }
+            elevation = dp(2).toFloat()
             stateListAnimator = null
             setOnClickListener {
                 animate().scaleX(0.97f).scaleY(0.97f).setDuration(65L)
@@ -915,17 +926,17 @@ class MainActivity : Activity() {
             }
 
             values.addView(
-                text(speedText, 17, white, true),
+                text(speedText, 18, white, true),
                 weightedSmall()
             )
 
             values.addView(
-                text(voltageText, 17, white, true),
+                text(voltageText, 18, white, true),
                 weightedSmall()
             )
 
             values.addView(
-                text(timeText, 17, white, true),
+                text(timeText, 18, white, true),
                 weightedSmall()
             )
 
