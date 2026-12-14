@@ -74,23 +74,25 @@ class MainActivity : Activity() {
         setContentView(scroll)
 
         // LARGE TRZ LOGO
-        val logoBitmap = assets.open("trz_logo.png").use {
-            android.graphics.BitmapFactory.decodeStream(it)
-        }
+       val bannerBitmap = assets.open("trz_banner.png").use {
+    android.graphics.BitmapFactory.decodeStream(it)
+}
 
-        val logo = ImageView(this).apply {
-            setImageBitmap(logoBitmap)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            adjustViewBounds = true
-        }
+val banner = ImageView(this).apply {
+    setImageBitmap(bannerBitmap)
+    scaleType = ImageView.ScaleType.FIT_CENTER
+    adjustViewBounds = true
+}
 
-        root.addView(
-            logo,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(190)
-            ).apply {
-                bottomMargin = dp(2)
+root.addView(
+    banner,
+    LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        dp(230)
+    ).apply {
+        bottomMargin = dp(12)
+    }
+)
             }
         )
 
