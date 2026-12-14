@@ -82,8 +82,115 @@ class MainActivity : Activity() {
             )
         }
 
-        buildScreen()
-        renderHistory()
+        showTrzSplash()
+    }
+
+    private fun showTrzSplash() {
+        val splash = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.BLACK)
+            setPadding(dp(24), dp(20), dp(24), dp(20))
+        }
+
+        val logo = ImageView(this).apply {
+            try {
+                setImageDrawable(
+                    assets.open("trz.banner.png").use { stream ->
+                        android.graphics.drawable.Drawable.createFromStream(stream, null)
+                    }
+                )
+            } catch (e: Exception) {
+                // Keep the splash usable if the banner asset is missing.
+                setBackgroundColor(Color.BLACK)
+            }
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+            alpha = 0f
+            scaleX = 0.94f
+            scaleY = 0.94f
+            contentDescription = "TRZ Tracker"
+        }
+
+        splash.addView(
+            logo,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(220)
+            )
+        )
+
+        val loadingText = TextView(this).apply {
+            text = "INITIALIZING TRZ TRACKER"
+            textSize = 13f
+            letterSpacing = 0.16f
+            gravity = Gravity.CENTER
+            setTextColor(white)
+            typeface = Typeface.DEFAULT_BOLD
+            alpha = 0.45f
+            setPadding(0, dp(22), 0, dp(14))
+        }
+        splash.addView(loadingText, matchWrap())
+
+        val progress = ProgressBar(
+            this,
+            null,
+            android.R.attr.progressBarStyleHorizontal
+        ).apply {
+            isIndeterminate = true
+            progressTintList = android.content.res.ColorStateList.valueOf(red)
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(red)
+        }
+        splash.addView(
+            progress,
+            LinearLayout.LayoutParams(dp(190), dp(5))
+        )
+
+        setContentView(splash)
+
+        logo.animate()
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(750L)
+            .start()
+
+        loadingText.animate()
+            .alpha(1f)
+            .setDuration(650L)
+            .withEndAction {
+                loadingText.animate()
+                    .alpha(0.45f)
+                    .setDuration(650L)
+                    .withEndAction {
+                        if (!isFinishing && !isDestroyed) {
+                            loadingText.animate().alpha(1f).setDuration(650L).start()
+                        }
+                    }
+                    .start()
+            }
+            .start()
+
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (!isFinishing && !isDestroyed) {
+                buildScreen()
+                renderHistory()
+                animateMainScreenEntrance()
+            }
+        }, 2000L)
+    }
+
+    private fun animateMainScreenEntrance() {
+        val content = findViewById<ViewGroup>(android.R.id.content)
+            .getChildAt(0) ?: return
+
+        content.alpha = 0f
+        content.translationY = dp(24).toFloat()
+        content.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(550L)
+            .start()
     }
 
     private fun dp(value: Int): Int {
