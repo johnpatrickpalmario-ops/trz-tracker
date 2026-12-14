@@ -10,6 +10,7 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.*
+import android.text.InputType
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -44,6 +45,9 @@ class MainActivity : Activity() {
         renderHistory()
     }
 
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
     private fun rounded(color: Int, radius: Int) =
         GradientDrawable().apply {
             setColor(color)
@@ -57,44 +61,62 @@ class MainActivity : Activity() {
             setStroke(dp(2), Color.rgb(125, 128, 133))
         }
 
+    private fun matchWrap() =
+        LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+
     private fun buildScreen() {
+
+        // Scrollable screen
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(Color.BLACK)
+            isFillViewport = true
+        }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(24))
+            setPadding(dp(12), dp(4), dp(12), dp(24))
             setBackgroundColor(Color.BLACK)
         }
 
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            setBackgroundColor(Color.BLACK)
-            addView(root)
-        }
-
+        scroll.addView(root)
         setContentView(scroll)
 
-        // FULL-WIDTH TRZ TRACKER BANNER
-        val bannerBitmap = assets.open("trz.banner.png").use {
-            android.graphics.BitmapFactory.decodeStream(it)
-        }
-
-        val banner = ImageView(this).apply {
-            setImageBitmap(bannerBitmap)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            adjustViewBounds = true
-        }
-
-        root.addView(
-            banner,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(230)
-            ).apply {
-                bottomMargin = dp(12)
+        // YOUR TRZ BANNER
+        try {
+            val bannerBitmap = assets.open("trz.banner.png").use {
+                android.graphics.BitmapFactory.decodeStream(it)
             }
-        )
 
-        // MAIN TRACKER CARD
+            val banner = ImageView(this).apply {
+                setImageBitmap(bannerBitmap)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                adjustViewBounds = true
+            }
+
+            root.addView(
+                banner,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = dp(8)
+                }
+            )
+        } catch (e: Exception) {
+            val fallback = TextView(this).apply {
+                text = "TRZ TRACKER"
+                textSize = 30f
+                gravity = Gravity.CENTER
+                setTextColor(red)
+                typeface = Typeface.DEFAULT_BOLD
+            }
+            root.addView(fallback, matchWrap())
+        }
+
+        // MAIN CARD
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(16), dp(14), dp(16))
@@ -149,7 +171,7 @@ class MainActivity : Activity() {
             }
         )
 
-        // SAVE RUN
+        // SAVE BUTTON
         val save = actionButton("SAVE RUN", red, white) {
             saveRun()
         }
@@ -162,7 +184,7 @@ class MainActivity : Activity() {
             }
         )
 
-        // CLEAR RECORDS
+        // CLEAR BUTTON
         val clear = actionButton(
             "♜  CLEAR RECORDS",
             Color.rgb(58, 61, 66),
@@ -213,8 +235,7 @@ class MainActivity : Activity() {
             ).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, dp(20), 0, dp(12))
-            },
-            matchWrap()
+            }
         )
 
         history = LinearLayout(this).apply {
@@ -232,34 +253,39 @@ class MainActivity : Activity() {
             ).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, dp(18), 0, 0)
-            },
-            matchWrap()
+            }
         )
     }
 
     private fun editField(
         hintText: String,
         numeric: Boolean
-    ): EditText = EditText(this).apply {
+    ): EditText {
 
-        hint = hintText
-        textSize = 16f
-        gravity = Gravity.CENTER_VERTICAL
+        return EditText(this).apply {
+            hint = hintText
+            textSize = 16f
+            gravity = Gravity.CENTER_VERTICAL
+            setTextColor(white)
+            setHintTextColor(muted)
+            setSingleLine(true)
 
-        setTextColor(white)
-        setHintTextColor(muted)
-        setSingleLine(true)
+            inputType = if (numeric) {
+                InputType.TYPE_CLASS_NUMBER or
+                    InputType.TYPE_NUMBER_FLAG_DECIMAL or
+                    InputType.TYPE_NUMBER_FLAG_SIGNED
+            } else {
+                InputType.TYPE_CLASS_TEXT or
+                    InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            }
 
-        inputType = if (numeric) {
-            android.text.InputType.TYPE_CLASS_NUMBER or
-                android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-        } else {
-            android.text.InputType.TYPE_CLASS_TEXT or
-                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            background = outline(
+                Color.rgb(24, 25, 29),
+                14
+            )
+
+            setPadding(dp(14), 0, dp(14), 0)
         }
-
-        background = outline(Color.rgb(24, 25, 29), 14)
-        setPadding(dp(14), 0, dp(14), 0)
     }
 
     private fun metricCard(
@@ -284,7 +310,10 @@ class MainActivity : Activity() {
         val input = editField("", true).apply {
             textSize = 22f
             gravity = Gravity.CENTER
-            background = outline(Color.rgb(35, 37, 42), 12)
+            background = outline(
+                Color.rgb(35, 37, 42),
+                12
+            )
             setPadding(dp(3), 0, dp(3), 0)
         }
 
@@ -292,7 +321,10 @@ class MainActivity : Activity() {
 
         box.addView(
             input,
-            LinearLayout.LayoutParams(-1, dp(52)).apply {
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(52)
+            ).apply {
                 topMargin = dp(10)
                 bottomMargin = dp(7)
             }
@@ -329,37 +361,56 @@ class MainActivity : Activity() {
     private fun saveRun() {
 
         val name = carName.text.toString().trim()
-        val s = speed.text.toString().toDoubleOrNull()
-        val v = voltage.text.toString().toDoubleOrNull()
-        val t = duration.text.toString().toDoubleOrNull()
+
+        val sText = speed.text.toString().trim()
+        val vText = voltage.text.toString().trim()
+        val tText = duration.text.toString().trim()
 
         if (name.isBlank()) {
             carName.error = "Enter car name"
             return
         }
 
-        if (s == null || v == null || t == null ||
-            s < 0 || v < 0 || t < 0
+        val s = if (sText.isBlank()) null else sText.toDoubleOrNull()
+        val v = if (vText.isBlank()) null else vText.toDoubleOrNull()
+        val t = if (tText.isBlank()) null else tText.toDoubleOrNull()
+
+        if (
+            (sText.isNotBlank() && s == null) ||
+            (vText.isNotBlank() && v == null) ||
+            (tText.isNotBlank() && t == null) ||
+            (s != null && s < 0) ||
+            (v != null && v < 0) ||
+            (t != null && t < 0)
         ) {
             Toast.makeText(
                 this,
-                "Enter speed, voltage and time first.",
+                "Please check your measurements.",
                 Toast.LENGTH_LONG
             ).show()
             return
         }
 
-        val data = records()
+        // At least one measurement must be entered
+        if (s == null && v == null && t == null) {
+            Toast.makeText(
+                this,
+                "Enter at least one measurement.",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
 
-        data.put(
-            JSONObject().apply {
-                put("car", name)
-                put("speed", s)
-                put("voltage", v)
-                put("time", t)
-                put("note", note.text.toString().trim())
-            }
-        )
+        val record = JSONObject().apply {
+            put("car", name)
+            put("speed", s ?: JSONObject.NULL)
+            put("voltage", v ?: JSONObject.NULL)
+            put("time", t ?: JSONObject.NULL)
+            put("note", note.text.toString().trim())
+        }
+
+        val data = records()
+        data.put(record)
 
         prefs.edit()
             .putString("items", data.toString())
@@ -419,31 +470,35 @@ class MainActivity : Activity() {
 
         val data = records()
         var best = 0.0
+        var hasSpeed = false
 
         for (i in 0 until data.length()) {
-            best = maxOf(
-                best,
-                data.getJSONObject(i).optDouble("speed")
-            )
+            val r = data.getJSONObject(i)
+
+            if (!r.isNull("speed")) {
+                val value = r.optDouble("speed")
+                if (!hasSpeed || value > best) {
+                    best = value
+                    hasSpeed = true
+                }
+            }
         }
 
         bestSpeed.text =
             "BEST SPEED: ${
-                if (data.length() == 0) "--"
+                if (!hasSpeed) "--"
                 else String.format(Locale.getDefault(), "%.1f", best)
             } km/h"
 
         totalRuns.text = "RUNS: ${data.length()}"
 
         if (data.length() == 0) {
-
             history.addView(
                 text("No runs recorded yet.", 13, muted, false).apply {
                     gravity = Gravity.CENTER
                     setPadding(0, dp(18), 0, dp(18))
                 }
             )
-
             return
         }
 
@@ -466,47 +521,53 @@ class MainActivity : Activity() {
                 setPadding(0, dp(5), 0, 0)
             }
 
-            values.addView(
-                text(
-                    String.format(
-                        Locale.getDefault(),
-                        "%.1f km/h",
-                        r.optDouble("speed")
+            if (!r.isNull("speed")) {
+                values.addView(
+                    text(
+                        String.format(
+                            Locale.getDefault(),
+                            "%.1f km/h",
+                            r.optDouble("speed")
+                        ),
+                        15,
+                        white,
+                        true
                     ),
-                    15,
-                    white,
-                    true
-                ),
-                weightedSmall()
-            )
+                    weightedSmall()
+                )
+            }
 
-            values.addView(
-                text(
-                    String.format(
-                        Locale.getDefault(),
-                        "%.2f V",
-                        r.optDouble("voltage")
+            if (!r.isNull("voltage")) {
+                values.addView(
+                    text(
+                        String.format(
+                            Locale.getDefault(),
+                            "%.2f V",
+                            r.optDouble("voltage")
+                        ),
+                        15,
+                        white,
+                        true
                     ),
-                    15,
-                    white,
-                    true
-                ),
-                weightedSmall()
-            )
+                    weightedSmall()
+                )
+            }
 
-            values.addView(
-                text(
-                    String.format(
-                        Locale.getDefault(),
-                        "%.1f sec",
-                        r.optDouble("time")
+            if (!r.isNull("time")) {
+                values.addView(
+                    text(
+                        String.format(
+                            Locale.getDefault(),
+                            "%.1f sec",
+                            r.optDouble("time")
+                        ),
+                        15,
+                        white,
+                        true
                     ),
-                    15,
-                    white,
-                    true
-                ),
-                weightedSmall()
-            )
+                    weightedSmall()
+                )
+            }
 
             row.addView(values)
 
@@ -547,7 +608,10 @@ class MainActivity : Activity() {
 
     private fun spaceWidth(width: Int) =
         android.view.View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(width), 1)
+            layoutParams = LinearLayout.LayoutParams(
+                dp(width),
+                1
+            )
         }
 
     private fun weighted() =
@@ -555,13 +619,4 @@ class MainActivity : Activity() {
 
     private fun weightedSmall() =
         LinearLayout.LayoutParams(0, -2, 1f)
-
-    private fun dp(value: Int) =
-        (value * resources.displayMetrics.density).toInt()
-
-    private fun matchWrap() =
-        LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        )
 }
