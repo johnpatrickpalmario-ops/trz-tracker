@@ -21,11 +21,14 @@ class MainActivity : Activity() {
         getSharedPreferences("trz_records", MODE_PRIVATE)
     }
 
-    private val panel = Color.rgb(20, 21, 25)
-    private val tile = Color.rgb(39, 42, 51)
-    private val red = Color.rgb(239, 25, 43)
-    private val white = Color.rgb(248, 249, 251)
-    private val muted = Color.rgb(166, 170, 180)
+    private val screenBg = Color.rgb(8, 9, 12)
+    private val panel = Color.rgb(22, 24, 29)
+    private val tile = Color.rgb(39, 43, 50)
+    private val red = Color.rgb(242, 20, 42)
+    private val white = Color.rgb(246, 247, 249)
+    private val silver = Color.rgb(190, 195, 203)
+    private val muted = Color.rgb(139, 145, 155)
+    private val edge = Color.rgb(65, 70, 79)
 
     private lateinit var root: LinearLayout
     private lateinit var carName: EditText
@@ -106,7 +109,7 @@ class MainActivity : Activity() {
             } catch (e: Exception) {
                 setBackgroundColor(Color.BLACK)
             }
-            scaleType = ImageView.ScaleType.FIT_XY
+            scaleType = ImageView.ScaleType.CENTER_CROP
             alpha = 0f
             contentDescription = "TRZ Tracker startup screen"
         }
@@ -223,7 +226,7 @@ class MainActivity : Activity() {
         // Main vertical layout
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(screenBg)
             setPadding(dp(14), dp(8), dp(14), dp(20))
         }
 
@@ -260,16 +263,34 @@ class MainActivity : Activity() {
             banner,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(190)
+                dp(176)
             ).apply {
-                bottomMargin = dp(8)
+                bottomMargin = dp(2)
             }
         )
+
+        val brandLine = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(3), dp(2), dp(3), dp(12))
+        }
+        val brandAccent = View(this).apply {
+            setBackgroundColor(red)
+        }
+        brandLine.addView(brandAccent, LinearLayout.LayoutParams(dp(4), dp(17)))
+        brandLine.addView(
+            text("  TAMIYA RACING ZONE  /  PERFORMANCE LOG", 10, silver, true).apply {
+                letterSpacing = 0.13f
+            },
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+        brandLine.addView(text("TRZ • 01", 10, red, true))
+        root.addView(brandLine, matchWrap())
 
         // TRACKER / TIMER TABS
         val tabs = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = rounded(panel, 16)
+            background = outline(edge, 15)
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }
         trackerTab = actionButton("TRACKER", red, white) { showTab(true) }
@@ -288,10 +309,23 @@ class MainActivity : Activity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(16), dp(14), dp(16))
-            background = rounded(panel, 24)
+            background = outline(Color.rgb(48, 52, 60), 20)
         }
 
         trackerScreen.addView(card, matchWrap())
+
+        val formHeading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(14))
+        }
+        formHeading.addView(text("01", 13, red, true))
+        formHeading.addView(
+            text("  RUN DATA", 15, white, true),
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+        formHeading.addView(text("TRACK SESSION", 9, muted, true))
+        card.addView(formHeading, matchWrap())
 
         // CAR NAME
         carName = editField("CAR NAME (e.g. DASH-1)", false)
@@ -396,9 +430,9 @@ class MainActivity : Activity() {
         // HISTORY TITLE
         trackerScreen.addView(
             text(
-                "RUN HISTORY  •  BEST SPEED  •  PREVIOUS RECORDS",
-                12,
-                muted,
+                "02  /  RUN HISTORY  •  PREVIOUS RECORDS",
+                11,
+                silver,
                 true
             ).apply {
                 gravity = Gravity.CENTER
@@ -414,8 +448,8 @@ class MainActivity : Activity() {
 
         trackerScreen.addView(
             text(
-                "Your records are saved on this phone.",
-                11,
+                "LOCAL DATA  •  YOUR RECORDS STAY ON THIS DEVICE",
+                9,
                 muted,
                 false
             ).apply {
@@ -433,13 +467,15 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(14), dp(22), dp(14), dp(20))
-            background = rounded(panel, 22)
+            background = outline(Color.rgb(48, 52, 60), 20)
             visibility = View.GONE
         }
 
-        timerDisplay = text("00:00.000", 38, red, true).apply {
+        timerDisplay = text("00:00.000", 40, red, true).apply {
             gravity = Gravity.CENTER
-            typeface = Typeface.MONOSPACE
+            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+            letterSpacing = 0.04f
+            setShadowLayer(dp(12).toFloat(), 0f, 0f, Color.argb(95, 242, 20, 42))
             setPadding(0, dp(24), 0, dp(28))
         }
         timerScreen.addView(timerDisplay, matchWrap())
@@ -538,7 +574,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(12), dp(12), dp(12))
-                background = rounded(tile, 12)
+                background = outline(Color.rgb(58, 63, 72), 11)
             }
             row.addView(text("LAP ${index + 1}", 14, white, true),
                 LinearLayout.LayoutParams(0, -2, 1f))
@@ -577,7 +613,7 @@ class MainActivity : Activity() {
                     android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             }
 
-            background = outline(Color.rgb(24, 25, 29), 14)
+            background = outline(Color.rgb(13, 15, 18), 11)
             setPadding(dp(14), 0, dp(14), 0)
         }
     }
@@ -591,20 +627,22 @@ class MainActivity : Activity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(5), dp(12), dp(5), dp(10))
-            background = rounded(tile, 18)
+            setPadding(dp(5), dp(13), dp(5), dp(11))
+            background = rounded(Color.rgb(34, 37, 44), 14)
         }
 
         box.addView(
-            text(label, 14, white, true).apply {
+            text(label, 12, silver, true).apply {
                 gravity = Gravity.CENTER
+                letterSpacing = 0.10f
             }
         )
 
         val input = editField("", true).apply {
-            textSize = 22f
+            textSize = 23f
+            typeface = Typeface.MONOSPACE
             gravity = Gravity.CENTER
-            background = outline(Color.rgb(35, 37, 42), 12)
+            background = outline(Color.rgb(15, 17, 21), 10)
             setPadding(dp(3), 0, dp(3), 0)
         }
 
@@ -639,12 +677,21 @@ class MainActivity : Activity() {
 
         return Button(this).apply {
             text = label
-            textSize = 16f
-            typeface = Typeface.DEFAULT_BOLD
+            textSize = 14f
+            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
             setTextColor(textColor)
-            isAllCaps = false
-            background = rounded(color, 18)
-            setOnClickListener { action() }
+            isAllCaps = true
+            letterSpacing = 0.07f
+            background = rounded(color, 13)
+            elevation = dp(3).toFloat()
+            stateListAnimator = null
+            setOnClickListener {
+                animate().scaleX(0.97f).scaleY(0.97f).setDuration(65L)
+                    .withEndAction {
+                        animate().scaleX(1f).scaleY(1f).setDuration(90L).start()
+                        action()
+                    }.start()
+            }
         }
     }
 
@@ -789,12 +836,22 @@ class MainActivity : Activity() {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(14), dp(12), dp(14), dp(12))
-                background = rounded(panel, 15)
+                background = outline(Color.rgb(49, 54, 63), 13)
             }
 
-            row.addView(
-                text(r.optString("car"), 19, red, true)
+            val recordTop = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            recordTop.addView(View(this).apply {
+                setBackgroundColor(red)
+            }, LinearLayout.LayoutParams(dp(3), dp(22)))
+            recordTop.addView(
+                text("  " + r.optString("car").uppercase(Locale.getDefault()), 17, white, true),
+                LinearLayout.LayoutParams(0, -2, 1f)
             )
+            recordTop.addView(text("SAVED RUN", 9, red, true))
+            row.addView(recordTop)
 
             val values = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
