@@ -344,24 +344,11 @@ class MainActivity : Activity() {
         // FORM CARD
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(16), dp(14), dp(16))
-            background = carbonPanel(20)
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = carbonPanel(28)
         }
 
         trackerScreen.addView(card, matchWrap())
-
-        val formHeading = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dp(14))
-        }
-        formHeading.addView(text("01", 13, red, true))
-        formHeading.addView(
-            text("  RUN DATA", 15, white, true),
-            LinearLayout.LayoutParams(0, -2, 1f)
-        )
-        formHeading.addView(text("TRACK SESSION", 9, muted, true))
-        card.addView(formHeading, matchWrap())
 
         // CAR NAME
         carName = editField("CAR NAME (e.g. DASH-1)", false)
@@ -370,7 +357,7 @@ class MainActivity : Activity() {
             carName,
             matchWrap().apply {
                 height = dp(58)
-                bottomMargin = dp(12)
+                bottomMargin = dp(14)
             }
         )
 
@@ -405,7 +392,7 @@ class MainActivity : Activity() {
             note,
             matchWrap().apply {
                 height = dp(58)
-                topMargin = dp(12)
+                topMargin = dp(14)
             }
         )
 
@@ -417,8 +404,8 @@ class MainActivity : Activity() {
         card.addView(
             save,
             matchWrap().apply {
-                topMargin = dp(14)
-                height = dp(62)
+                topMargin = dp(16)
+                height = dp(66)
             }
         )
 
@@ -435,7 +422,7 @@ class MainActivity : Activity() {
             clear,
             matchWrap().apply {
                 topMargin = dp(10)
-                height = dp(54)
+                height = dp(60)
             }
         )
 
@@ -443,7 +430,7 @@ class MainActivity : Activity() {
         val stats = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, dp(14), 0, dp(2))
+            setPadding(0, dp(18), 0, dp(4))
         }
 
         bestSpeed = text("BEST SPEED: -- km/h", 12, muted, true)
@@ -466,13 +453,13 @@ class MainActivity : Activity() {
         // HISTORY TITLE
         trackerScreen.addView(
             text(
-                "02  /  RUN HISTORY  •  PREVIOUS RECORDS",
-                11,
+                "RUN HISTORY   •   BEST SPEED   •   PREVIOUS RECORDS",
+                13,
                 silver,
                 true
             ).apply {
                 gravity = Gravity.CENTER
-                setPadding(0, dp(20), 0, dp(12))
+                setPadding(0, dp(24), 0, dp(14))
             }
         )
 
@@ -620,372 +607,4 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun formatTime(ms: Long): String {
-        val minutes = ms / 60000
-        val seconds = (ms % 60000) / 1000
-        val millis = ms % 1000
-        return String.format(Locale.US, "%02d:%02d.%03d", minutes, seconds, millis)
-    }
-
-    private fun editField(
-        hintText: String,
-        numeric: Boolean
-    ): EditText {
-
-        return EditText(this).apply {
-            hint = hintText
-            textSize = 16f
-            gravity = Gravity.CENTER_VERTICAL
-
-            setTextColor(white)
-            setHintTextColor(muted)
-            setSingleLine(true)
-
-            inputType = if (numeric) {
-                android.text.InputType.TYPE_CLASS_NUMBER or
-                    android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-            } else {
-                android.text.InputType.TYPE_CLASS_TEXT or
-                    android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-            }
-
-            background = carbonPanel(11)
-            setPadding(dp(14), 0, dp(14), 0)
-        }
-    }
-
-    private fun metricCard(
-        label: String,
-        unit: String,
-        onInput: (EditText) -> Unit
-    ): LinearLayout {
-
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(5), dp(13), dp(5), dp(11))
-            background = carbonPanel(14)
-        }
-
-        box.addView(
-            text(label, 12, silver, true).apply {
-                gravity = Gravity.CENTER
-                letterSpacing = 0.10f
-            }
-        )
-
-        val input = editField("", true).apply {
-            textSize = 23f
-            typeface = Typeface.MONOSPACE
-            gravity = Gravity.CENTER
-            background = carbonPanel(10)
-            setPadding(dp(3), 0, dp(3), 0)
-        }
-
-        onInput(input)
-
-        box.addView(
-            input,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(52)
-            ).apply {
-                topMargin = dp(10)
-                bottomMargin = dp(7)
-            }
-        )
-
-        box.addView(
-            text(unit, 11, muted, false).apply {
-                gravity = Gravity.CENTER
-            }
-        )
-
-        return box
-    }
-
-    private fun actionButton(
-        label: String,
-        color: Int,
-        textColor: Int,
-        action: () -> Unit
-    ): Button {
-
-        return Button(this).apply {
-            text = label
-            textSize = 14f
-            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
-            setTextColor(textColor)
-            isAllCaps = true
-            letterSpacing = 0.07f
-            background = carbonButton(color, 13)
-            elevation = dp(3).toFloat()
-            stateListAnimator = null
-            setOnClickListener {
-                animate().scaleX(0.97f).scaleY(0.97f).setDuration(65L)
-                    .withEndAction {
-                        animate().scaleX(1f).scaleY(1f).setDuration(90L).start()
-                        action()
-                    }.start()
-            }
-        }
-    }
-
-    private fun saveRun() {
-
-        val name = carName.text.toString().trim()
-
-        val s = speed.text.toString().toDoubleOrNull()
-        val v = voltage.text.toString().toDoubleOrNull()
-        val t = duration.text.toString().toDoubleOrNull()
-
-        if (name.isBlank()) {
-            carName.error = "Enter car name"
-            return
-        }
-
-        // Speed, voltage and time are optional individually.
-        // At least one measurement must be entered.
-        if (s == null && v == null && t == null) {
-            Toast.makeText(
-                this,
-                "Enter at least one measurement.",
-                Toast.LENGTH_LONG
-            ).show()
-            return
-        }
-
-        if ((s != null && s < 0) ||
-            (v != null && v < 0) ||
-            (t != null && t < 0)
-        ) {
-            Toast.makeText(
-                this,
-                "Measurements cannot be negative.",
-                Toast.LENGTH_LONG
-            ).show()
-            return
-        }
-
-        val data = records()
-
-        data.put(JSONObject().apply {
-            put("car", name)
-            put("speed", s ?: JSONObject.NULL)
-            put("voltage", v ?: JSONObject.NULL)
-            put("time", t ?: JSONObject.NULL)
-            put("note", note.text.toString().trim())
-        })
-
-        prefs.edit()
-            .putString("items", data.toString())
-            .apply()
-
-        carName.text.clear()
-        speed.text.clear()
-        voltage.text.clear()
-        duration.text.clear()
-        note.text.clear()
-
-        renderHistory()
-
-        Toast.makeText(
-            this,
-            "Run saved!",
-            Toast.LENGTH_SHORT
-        ).show()
-    }
-
-    private fun confirmClear() {
-
-        if (records().length() == 0) {
-            Toast.makeText(
-                this,
-                "No records to clear.",
-                Toast.LENGTH_SHORT
-            ).show()
-            return
-        }
-
-        AlertDialog.Builder(this)
-            .setTitle("Clear all records?")
-            .setMessage(
-                "This will permanently delete every saved run on this phone."
-            )
-            .setNegativeButton("CANCEL", null)
-            .setPositiveButton("CLEAR") { _, _ ->
-                prefs.edit().remove("items").apply()
-                renderHistory()
-
-                Toast.makeText(
-                    this,
-                    "All records cleared.",
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-            .show()
-    }
-
-    private fun renderHistory() {
-
-        if (!::history.isInitialized) return
-
-        history.removeAllViews()
-
-        val data = records()
-        var best = 0.0
-        var hasSpeed = false
-
-        for (i in 0 until data.length()) {
-            val r = data.getJSONObject(i)
-
-            if (!r.isNull("speed")) {
-                val value = r.optDouble("speed")
-                best = maxOf(best, value)
-                hasSpeed = true
-            }
-        }
-
-        bestSpeed.text =
-            "BEST SPEED: ${
-                if (hasSpeed)
-                    String.format(Locale.getDefault(), "%.1f", best)
-                else "--"
-            } km/h"
-
-        totalRuns.text = "RUNS: ${data.length()}"
-
-        if (data.length() == 0) {
-            history.addView(
-                text("No runs recorded yet.", 13, muted, false).apply {
-                    gravity = Gravity.CENTER
-                    setPadding(0, dp(18), 0, dp(18))
-                }
-            )
-            return
-        }
-
-        for (i in data.length() - 1 downTo 0) {
-
-            val r = data.getJSONObject(i)
-
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(14), dp(12), dp(14), dp(12))
-                background = carbonPanel(13)
-            }
-
-            val recordTop = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            recordTop.addView(View(this).apply {
-                setBackgroundColor(red)
-            }, LinearLayout.LayoutParams(dp(3), dp(22)))
-            recordTop.addView(
-                text("  " + r.optString("car").uppercase(Locale.getDefault()), 17, white, true),
-                LinearLayout.LayoutParams(0, -2, 1f)
-            )
-            recordTop.addView(text("SAVED RUN", 9, red, true))
-            row.addView(recordTop)
-
-            val values = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, dp(5), 0, 0)
-            }
-
-            val speedText = if (r.isNull("speed")) {
-                "-- km/h"
-            } else {
-                String.format(
-                    Locale.getDefault(),
-                    "%.1f km/h",
-                    r.optDouble("speed")
-                )
-            }
-
-            val voltageText = if (r.isNull("voltage")) {
-                "-- V"
-            } else {
-                String.format(
-                    Locale.getDefault(),
-                    "%.2f V",
-                    r.optDouble("voltage")
-                )
-            }
-
-            val timeText = if (r.isNull("time")) {
-                "-- sec"
-            } else {
-                String.format(
-                    Locale.getDefault(),
-                    "%.1f sec",
-                    r.optDouble("time")
-                )
-            }
-
-            values.addView(
-                text(speedText, 14, white, true),
-                weightedSmall()
-            )
-
-            values.addView(
-                text(voltageText, 14, white, true),
-                weightedSmall()
-            )
-
-            values.addView(
-                text(timeText, 14, white, true),
-                weightedSmall()
-            )
-
-            row.addView(values)
-
-            val savedNote = r.optString("note")
-
-            if (savedNote.isNotBlank()) {
-                row.addView(
-                    text(savedNote, 12, muted, false).apply {
-                        setPadding(0, dp(8), 0, 0)
-                    }
-                )
-            }
-
-            history.addView(
-                row,
-                matchWrap().apply {
-                    bottomMargin = dp(8)
-                }
-            )
-        }
-    }
-
-    private fun text(
-        value: String,
-        size: Int,
-        color: Int,
-        bold: Boolean
-    ): TextView {
-
-        return TextView(this).apply {
-            text = value
-            textSize = size.toFloat()
-            setTextColor(color)
-
-            if (bold) {
-                typeface = Typeface.DEFAULT_BOLD
-            }
-        }
-    }
-
-    private fun spaceWidth(width: Int): View {
-        return View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(width), 1)
-        }
-    }
-
-    override fun onDestroy() {
-        timerHandler.removeCallbacks(timerTick)
-        super.onDestroy()
-    }
-}
+    private fun formatTime(ms: Long): String 
