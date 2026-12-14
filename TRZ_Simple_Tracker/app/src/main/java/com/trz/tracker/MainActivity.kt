@@ -74,7 +74,7 @@ class MainActivity : Activity() {
         setContentView(scroll)
 
         // FULL-WIDTH TRZ TRACKER BANNER
-        val bannerBitmap = assets.open("trz_banner.png").use {
+        val bannerBitmap = assets.open("trz.banner.png").use {
             android.graphics.BitmapFactory.decodeStream(it)
         }
 
