@@ -1,0 +1,9 @@
+Copy all folders into:
+app/src/main/res/
+
+Inside the <application> tag in app/src/main/AndroidManifest.xml, set:
+android:icon="@mipmap/ic_launcher"
+android:roundIcon="@mipmap/ic_launcher_round"
+android:label="TRZ Tracker"
+
+Keep all existing activity declarations and other application settings.
