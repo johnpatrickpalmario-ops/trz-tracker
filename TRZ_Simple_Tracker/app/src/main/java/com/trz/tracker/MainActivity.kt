@@ -594,4 +594,4 @@ class MainActivity : Activity() {
         rpmScreen.addView(text("PHONE-BASED MOTOR SPEED ESTIMATOR", 10, muted, true).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(5), 0, dp(18))
-        }, matchWrap(}
+        }, matchWrap(
