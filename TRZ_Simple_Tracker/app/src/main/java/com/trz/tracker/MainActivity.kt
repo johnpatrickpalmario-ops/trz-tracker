@@ -11,6 +11,17 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
+import android.media.AudioRecord
+import android.media.AudioFormat
+import android.media.MediaRecorder
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.hardware.camera2.CameraManager
+import android.content.pm.PackageManager
+import android.os.Process
+import kotlin.math.abs
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -43,6 +54,29 @@ class MainActivity : Activity() {
     private lateinit var timerScreen: LinearLayout
     private lateinit var trackerTab: Button
     private lateinit var timerTab: Button
+    private lateinit var rpmTab: Button
+    private lateinit var rpmScreen: LinearLayout
+    private lateinit var rpmValue: TextView
+    private lateinit var rpmStatus: TextView
+    private lateinit var rpmPeak: TextView
+    private lateinit var rpmAverage: TextView
+    private lateinit var rpmSignal: TextView
+    private lateinit var flashControlsView: LinearLayout
+    private var rpmMode = "MICROPHONE"
+    private var rpmRunning = false
+    private var rpmPeakValue = 0
+    private var rpmSamples = mutableListOf<Int>()
+    private var audioRecord: AudioRecord? = null
+    private var rpmThread: Thread? = null
+    private var sensorManager: SensorManager? = null
+    private var accelerometer: Sensor? = null
+    private val vibrationSamples = ArrayDeque<Float>()
+    private var cameraManager: CameraManager? = null
+    private var cameraId: String? = null
+    private var strobeHz = 10
+    private var strobeOn = false
+    private val strobeHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var strobeRunnable: Runnable? = null
     private lateinit var timerDisplay: TextView
     private lateinit var lapHistory: LinearLayout
     private var timerRunning = false
@@ -329,11 +363,14 @@ class MainActivity : Activity() {
             background = carbonPanel(15)
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }
-        trackerTab = actionButton("TRACKER", red, white) { showTab(true) }
-        timerTab = actionButton("TIMER", tile, white) { showTab(false) }
+        trackerTab = actionButton("TRACKER", red, white) { showTab(0) }
+        timerTab = actionButton("TIMER", tile, white) { showTab(1) }
+        rpmTab = actionButton("RPM READER", tile, white) { showTab(2) }
         tabs.addView(trackerTab, LinearLayout.LayoutParams(0, dp(48), 1f))
-        tabs.addView(spaceWidth(6))
+        tabs.addView(spaceWidth(4))
         tabs.addView(timerTab, LinearLayout.LayoutParams(0, dp(48), 1f))
+        tabs.addView(spaceWidth(4))
+        tabs.addView(rpmTab, LinearLayout.LayoutParams(0, dp(48), 1f))
         root.addView(tabs, matchWrap().apply { bottomMargin = dp(10) })
 
         trackerScreen = LinearLayout(this).apply {
@@ -482,7 +519,8 @@ class MainActivity : Activity() {
         )
 
         buildTimerScreen()
-        showTab(true)
+        buildRpmScreen()
+        showTab(0)
     }
 
     private fun buildTimerScreen() {
@@ -532,461 +570,28 @@ class MainActivity : Activity() {
         renderLapHistory()
     }
 
-    private fun showTab(showTracker: Boolean) {
-        trackerScreen.visibility = if (showTracker) View.VISIBLE else View.GONE
-        timerScreen.visibility = if (showTracker) View.GONE else View.VISIBLE
-        trackerTab.background = carbonButton(if (showTracker) red else tile, 12)
-        timerTab.background = carbonButton(if (showTracker) tile else red, 12)
+    private fun showTab(tab: Int) {
+        trackerScreen.visibility = if (tab == 0) View.VISIBLE else View.GONE
+        timerScreen.visibility = if (tab == 1) View.VISIBLE else View.GONE
+        rpmScreen.visibility = if (tab == 2) View.VISIBLE else View.GONE
+        trackerTab.background = carbonButton(if (tab == 0) red else tile, 12)
+        timerTab.background = carbonButton(if (tab == 1) red else tile, 12)
+        rpmTab.background = carbonButton(if (tab == 2) red else tile, 12)
+        if (tab != 2) stopRpmReading()
     }
 
-    private fun currentElapsed(): Long =
-        elapsedBeforeStart + if (timerRunning)
-            android.os.SystemClock.elapsedRealtime() - timerStartedAt else 0L
-
-    private fun startTimer() {
-        if (timerRunning) return
-        timerStartedAt = android.os.SystemClock.elapsedRealtime()
-        timerRunning = true
-        timerHandler.removeCallbacks(timerTick)
-        timerHandler.post(timerTick)
-    }
-
-    private fun stopTimer() {
-        if (!timerRunning) return
-        elapsedBeforeStart = currentElapsed()
-        timerRunning = false
-        timerHandler.removeCallbacks(timerTick)
-        timerDisplay.text = formatTime(elapsedBeforeStart)
-    }
-
-    private fun resetTimer() {
-        timerRunning = false
-        timerHandler.removeCallbacks(timerTick)
-        elapsedBeforeStart = 0L
-        timerStartedAt = 0L
-        lastLapElapsed = 0L
-        lapTimes.clear()
-        timerDisplay.text = "00:00.000"
-        renderLapHistory()
-    }
-
-    private fun recordLap() {
-        val elapsed = currentElapsed()
-        if (elapsed <= 0L) {
-            Toast.makeText(this, "Start the timer first.", Toast.LENGTH_SHORT).show()
-            return
-        }
-        lapTimes.add(elapsed - lastLapElapsed)
-        lastLapElapsed = elapsed
-        renderLapHistory()
-    }
-
-    private fun renderLapHistory() {
-        if (!::lapHistory.isInitialized) return
-        lapHistory.removeAllViews()
-        if (lapTimes.isEmpty()) {
-            lapHistory.addView(text("No laps recorded yet.", 13, muted, false).apply {
-                gravity = Gravity.CENTER
-                setPadding(0, dp(12), 0, dp(12))
-            })
-            return
-        }
-        val best = lapTimes.minOrNull() ?: 0L
-        lapTimes.forEachIndexed { index, lap ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(12), dp(12), dp(12), dp(12))
-                background = carbonPanel(11)
-            }
-            row.addView(text("LAP ${index + 1}", 14, white, true),
-                LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(text(formatTime(lap) + if (lap == best) "  BEST" else "",
-                14, if (lap == best) red else white, true))
-            lapHistory.addView(row, matchWrap().apply { bottomMargin = dp(7) })
-        }
-    }
-
-    private fun formatTime(ms: Long): String {
-        val minutes = ms / 60000
-        val seconds = (ms % 60000) / 1000
-        val millis = ms % 1000
-        return String.format(Locale.US, "%02d:%02d.%03d", minutes, seconds, millis)
-    }
-
-    private fun editField(
-        hintText: String,
-        numeric: Boolean
-    ): EditText {
-
-        return EditText(this).apply {
-            hint = hintText
-            textSize = 16f
-            gravity = Gravity.CENTER_VERTICAL
-
-            setTextColor(white)
-            setHintTextColor(muted)
-            setSingleLine(true)
-
-            inputType = if (numeric) {
-                android.text.InputType.TYPE_CLASS_NUMBER or
-                    android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-            } else {
-                android.text.InputType.TYPE_CLASS_TEXT or
-                    android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-            }
-
-            background = carbonPanel(11)
-            setPadding(dp(14), 0, dp(14), 0)
-        }
-    }
-
-    private fun metricCard(
-        label: String,
-        unit: String,
-        onInput: (EditText) -> Unit
-    ): LinearLayout {
-
-        val box = LinearLayout(this).apply {
+    private fun buildRpmScreen() {
+        rpmScreen = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(18), dp(16), dp(18))
+            background = carbonPanel(22)
+            visibility = View.GONE
+        }
+        rpmScreen.addView(text("TRZ RPM READER", 22, white, true).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(8), dp(12), dp(8), dp(10))
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(49, 52, 57), Color.rgb(35, 38, 43))).apply { cornerRadius = dp(24).toFloat() }
-        }
-
-        box.addView(
-            text(label, 16, white, true).apply {
-                gravity = Gravity.CENTER
-                letterSpacing = 0.10f
-            }
-        )
-
-        val input = editField("", true).apply {
-            textSize = 23f
-            typeface = Typeface.MONOSPACE
+            letterSpacing = 0.08f
+        }, matchWrap())
+        rpmScreen.addView(text("PHONE-BASED MOTOR SPEED ESTIMATOR", 10, muted, true).apply {
             gravity = Gravity.CENTER
-            background = outline(Color.rgb(35, 38, 43), 14)
-            setPadding(dp(3), 0, dp(3), 0)
-        }
-
-        onInput(input)
-
-        box.addView(
-            input,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(50)
-            ).apply {
-                topMargin = dp(10)
-                bottomMargin = dp(6)
-            }
-        )
-
-        box.addView(
-            text(unit, 14, silver, false).apply {
-                gravity = Gravity.CENTER
-            }
-        )
-
-        return box
-    }
-
-    private fun actionButton(
-        label: String,
-        color: Int,
-        textColor: Int,
-        action: () -> Unit
-    ): Button {
-
-        return Button(this).apply {
-            text = label
-            textSize = when (label.trim()) {
-                "SAVE RUN" -> 20f
-                "CLEAR RECORDS" -> 18f
-                else -> 14f
-            }
-            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
-            setTextColor(textColor)
-            isAllCaps = true
-            letterSpacing = 0.07f
-            background = when (label.trim()) {
-                "SAVE RUN" -> GradientDrawable().apply {
-                    setColor(Color.rgb(245, 0, 28))
-                    cornerRadius = dp(18).toFloat()
-                }
-                "CLEAR RECORDS" -> GradientDrawable().apply {
-                    setColor(Color.rgb(61, 64, 69))
-                    cornerRadius = dp(18).toFloat()
-                }
-                else -> carbonButton(color, 13)
-            }
-            elevation = dp(2).toFloat()
-            stateListAnimator = null
-            setOnClickListener {
-                animate().scaleX(0.97f).scaleY(0.97f).setDuration(65L)
-                    .withEndAction {
-                        animate().scaleX(1f).scaleY(1f).setDuration(90L).start()
-                        action()
-                    }.start()
-            }
-        }
-    }
-
-    private fun saveRun() {
-
-        val name = carName.text.toString().trim()
-
-        val s = speed.text.toString().toDoubleOrNull()
-        val v = voltage.text.toString().toDoubleOrNull()
-        val t = duration.text.toString().toDoubleOrNull()
-
-        if (name.isBlank()) {
-            carName.error = "Enter car name"
-            return
-        }
-
-        // Speed, voltage and time are optional individually.
-        // At least one measurement must be entered.
-        if (s == null && v == null && t == null) {
-            Toast.makeText(
-                this,
-                "Enter at least one measurement.",
-                Toast.LENGTH_LONG
-            ).show()
-            return
-        }
-
-        if ((s != null && s < 0) ||
-            (v != null && v < 0) ||
-            (t != null && t < 0)
-        ) {
-            Toast.makeText(
-                this,
-                "Measurements cannot be negative.",
-                Toast.LENGTH_LONG
-            ).show()
-            return
-        }
-
-        val data = records()
-
-        data.put(JSONObject().apply {
-            put("car", name)
-            put("speed", s ?: JSONObject.NULL)
-            put("voltage", v ?: JSONObject.NULL)
-            put("time", t ?: JSONObject.NULL)
-            put("note", note.text.toString().trim())
-        })
-
-        prefs.edit()
-            .putString("items", data.toString())
-            .apply()
-
-        carName.text.clear()
-        speed.text.clear()
-        voltage.text.clear()
-        duration.text.clear()
-        note.text.clear()
-
-        renderHistory()
-
-        Toast.makeText(
-            this,
-            "Run saved!",
-            Toast.LENGTH_SHORT
-        ).show()
-    }
-
-    private fun confirmClear() {
-
-        if (records().length() == 0) {
-            Toast.makeText(
-                this,
-                "No records to clear.",
-                Toast.LENGTH_SHORT
-            ).show()
-            return
-        }
-
-        AlertDialog.Builder(this)
-            .setTitle("Clear all records?")
-            .setMessage(
-                "This will permanently delete every saved run on this phone."
-            )
-            .setNegativeButton("CANCEL", null)
-            .setPositiveButton("CLEAR") { _, _ ->
-                prefs.edit().remove("items").apply()
-                renderHistory()
-
-                Toast.makeText(
-                    this,
-                    "All records cleared.",
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-            .show()
-    }
-
-    private fun renderHistory() {
-
-        if (!::history.isInitialized) return
-
-        history.removeAllViews()
-
-        val data = records()
-        var best = 0.0
-        var hasSpeed = false
-
-        for (i in 0 until data.length()) {
-            val r = data.getJSONObject(i)
-
-            if (!r.isNull("speed")) {
-                val value = r.optDouble("speed")
-                best = maxOf(best, value)
-                hasSpeed = true
-            }
-        }
-
-        bestSpeed.text =
-            "BEST SPEED: ${
-                if (hasSpeed)
-                    String.format(Locale.getDefault(), "%.1f", best)
-                else "--"
-            } km/h"
-
-        totalRuns.text = "RUNS: ${data.length()}"
-
-        if (data.length() == 0) {
-            history.addView(
-                text("No runs recorded yet.", 13, muted, false).apply {
-                    gravity = Gravity.CENTER
-                    setPadding(0, dp(18), 0, dp(18))
-                }
-            )
-            return
-        }
-
-        for (i in data.length() - 1 downTo 0) {
-
-            val r = data.getJSONObject(i)
-
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(18), dp(16), dp(18), dp(16))
-                background = carbonPanel(22)
-            }
-
-            val recordTop = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            recordTop.addView(View(this).apply {
-                setBackgroundColor(red)
-            }, LinearLayout.LayoutParams(dp(3), dp(22)))
-            recordTop.addView(
-                text("  " + r.optString("car").uppercase(Locale.getDefault()), 20, red, true),
-                LinearLayout.LayoutParams(0, -2, 1f)
-            )
-            recordTop.addView(text("SAVED RUN", 9, muted, true))
-            row.addView(recordTop)
-
-            val values = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, dp(5), 0, 0)
-            }
-
-            val speedText = if (r.isNull("speed")) {
-                "-- km/h"
-            } else {
-                String.format(
-                    Locale.getDefault(),
-                    "%.1f km/h",
-                    r.optDouble("speed")
-                )
-            }
-
-            val voltageText = if (r.isNull("voltage")) {
-                "-- V"
-            } else {
-                String.format(
-                    Locale.getDefault(),
-                    "%.2f V",
-                    r.optDouble("voltage")
-                )
-            }
-
-            val timeText = if (r.isNull("time")) {
-                "-- sec"
-            } else {
-                String.format(
-                    Locale.getDefault(),
-                    "%.1f sec",
-                    r.optDouble("time")
-                )
-            }
-
-            values.addView(
-                text(speedText, 18, white, true),
-                weightedSmall()
-            )
-
-            values.addView(
-                text(voltageText, 18, white, true),
-                weightedSmall()
-            )
-
-            values.addView(
-                text(timeText, 18, white, true),
-                weightedSmall()
-            )
-
-            row.addView(values)
-
-            val savedNote = r.optString("note")
-
-            if (savedNote.isNotBlank()) {
-                row.addView(
-                    text(savedNote, 12, muted, false).apply {
-                        setPadding(0, dp(8), 0, 0)
-                    }
-                )
-            }
-
-            history.addView(
-                row,
-                matchWrap().apply {
-                    bottomMargin = dp(8)
-                }
-            )
-        }
-    }
-
-    private fun text(
-        value: String,
-        size: Int,
-        color: Int,
-        bold: Boolean
-    ): TextView {
-
-        return TextView(this).apply {
-            text = value
-            textSize = size.toFloat()
-            setTextColor(color)
-
-            if (bold) {
-                typeface = Typeface.DEFAULT_BOLD
-            }
-        }
-    }
-
-    private fun spaceWidth(width: Int): View {
-        return View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(width), 1)
-        }
-    }
-
-    override fun onDestroy() {
-        timerHandler.removeCallbacks(timerTick)
-        super.onDestroy()
-    }
-}
+            setPadding(0, dp(5), 0, dp(18))
+        }, matchWrap(}
