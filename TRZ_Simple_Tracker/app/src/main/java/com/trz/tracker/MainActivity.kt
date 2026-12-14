@@ -106,7 +106,7 @@ class MainActivity : Activity() {
 
         // ScrollView keeps the screen usable on smaller phones.
         val scroll = ScrollView(this).apply {
-            fillViewport = true
+            isFillViewport = true
             clipToPadding = false
             isVerticalScrollBarEnabled = false
             addView(root)
@@ -213,7 +213,7 @@ class MainActivity : Activity() {
 
         // CLEAR BUTTON
         val clear = actionButton(
-            "♜  CLEAR RECORDS",
+            "  CLEAR RECORDS",
             Color.rgb(58, 61, 66),
             white
         ) {
