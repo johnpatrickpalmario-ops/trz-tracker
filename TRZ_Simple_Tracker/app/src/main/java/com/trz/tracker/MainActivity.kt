@@ -607,4 +607,4 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun formatTime(ms: Long): String 
+    private fun formatTime(ms: Long): String {
