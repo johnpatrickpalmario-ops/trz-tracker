@@ -36,6 +36,26 @@ class MainActivity : Activity() {
     private lateinit var history: LinearLayout
     private lateinit var bestSpeed: TextView
     private lateinit var totalRuns: TextView
+    private lateinit var trackerScreen: LinearLayout
+    private lateinit var timerScreen: LinearLayout
+    private lateinit var trackerTab: Button
+    private lateinit var timerTab: Button
+    private lateinit var timerDisplay: TextView
+    private lateinit var lapHistory: LinearLayout
+    private var timerRunning = false
+    private var timerStartedAt = 0L
+    private var elapsedBeforeStart = 0L
+    private var lastLapElapsed = 0L
+    private val lapTimes = mutableListOf<Long>()
+    private val timerHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val timerTick = object : Runnable {
+        override fun run() {
+            if (timerRunning) {
+                timerDisplay.text = formatTime(currentElapsed())
+                timerHandler.postDelayed(this, 30L)
+            }
+        }
+    }
 
     private fun records(): JSONArray {
         return try {
@@ -143,6 +163,24 @@ class MainActivity : Activity() {
             }
         )
 
+        // TRACKER / TIMER TABS
+        val tabs = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = rounded(panel, 16)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        trackerTab = actionButton("TRACKER", red, white) { showTab(true) }
+        timerTab = actionButton("TIMER", tile, white) { showTab(false) }
+        tabs.addView(trackerTab, LinearLayout.LayoutParams(0, dp(48), 1f))
+        tabs.addView(spaceWidth(6))
+        tabs.addView(timerTab, LinearLayout.LayoutParams(0, dp(48), 1f))
+        root.addView(tabs, matchWrap().apply { bottomMargin = dp(10) })
+
+        trackerScreen = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        root.addView(trackerScreen, matchWrap())
+
         // FORM CARD
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -150,7 +188,7 @@ class MainActivity : Activity() {
             background = rounded(panel, 24)
         }
 
-        root.addView(card, matchWrap())
+        trackerScreen.addView(card, matchWrap())
 
         // CAR NAME
         carName = editField("CAR NAME (e.g. DASH-1)", false)
@@ -253,7 +291,7 @@ class MainActivity : Activity() {
         card.addView(stats)
 
         // HISTORY TITLE
-        root.addView(
+        trackerScreen.addView(
             text(
                 "RUN HISTORY  •  BEST SPEED  •  PREVIOUS RECORDS",
                 12,
@@ -269,9 +307,9 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
         }
 
-        root.addView(history, matchWrap())
+        trackerScreen.addView(history, matchWrap())
 
-        root.addView(
+        trackerScreen.addView(
             text(
                 "Your records are saved on this phone.",
                 11,
@@ -282,6 +320,136 @@ class MainActivity : Activity() {
                 setPadding(0, dp(18), 0, 0)
             }
         )
+
+        buildTimerScreen()
+        showTab(true)
+    }
+
+    private fun buildTimerScreen() {
+        timerScreen = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(14), dp(22), dp(14), dp(20))
+            background = rounded(panel, 22)
+            visibility = View.GONE
+        }
+
+        timerDisplay = text("00:00.000", 38, red, true).apply {
+            gravity = Gravity.CENTER
+            typeface = Typeface.MONOSPACE
+            setPadding(0, dp(24), 0, dp(28))
+        }
+        timerScreen.addView(timerDisplay, matchWrap())
+
+        val topButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        topButtons.addView(actionButton("START", red, white) { startTimer() },
+            LinearLayout.LayoutParams(0, dp(58), 1f))
+        topButtons.addView(spaceWidth(8))
+        topButtons.addView(actionButton("LAP", tile, white) { recordLap() },
+            LinearLayout.LayoutParams(0, dp(58), 1f))
+        timerScreen.addView(topButtons, matchWrap())
+
+        val bottomButtons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        bottomButtons.addView(actionButton("STOP", Color.rgb(58, 61, 66), white) { stopTimer() },
+            LinearLayout.LayoutParams(0, dp(54), 1f))
+        bottomButtons.addView(spaceWidth(8))
+        bottomButtons.addView(actionButton("RESET", Color.rgb(58, 61, 66), white) { resetTimer() },
+            LinearLayout.LayoutParams(0, dp(54), 1f))
+        timerScreen.addView(bottomButtons, matchWrap())
+
+        timerScreen.addView(text("LAP HISTORY  •  BEST LAP", 13, muted, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(26), 0, dp(12))
+        })
+        lapHistory = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        timerScreen.addView(lapHistory, matchWrap())
+        root.addView(timerScreen, matchWrap())
+        renderLapHistory()
+    }
+
+    private fun showTab(showTracker: Boolean) {
+        trackerScreen.visibility = if (showTracker) View.VISIBLE else View.GONE
+        timerScreen.visibility = if (showTracker) View.GONE else View.VISIBLE
+        trackerTab.background = rounded(if (showTracker) red else tile, 12)
+        timerTab.background = rounded(if (showTracker) tile else red, 12)
+    }
+
+    private fun currentElapsed(): Long =
+        elapsedBeforeStart + if (timerRunning)
+            android.os.SystemClock.elapsedRealtime() - timerStartedAt else 0L
+
+    private fun startTimer() {
+        if (timerRunning) return
+        timerStartedAt = android.os.SystemClock.elapsedRealtime()
+        timerRunning = true
+        timerHandler.removeCallbacks(timerTick)
+        timerHandler.post(timerTick)
+    }
+
+    private fun stopTimer() {
+        if (!timerRunning) return
+        elapsedBeforeStart = currentElapsed()
+        timerRunning = false
+        timerHandler.removeCallbacks(timerTick)
+        timerDisplay.text = formatTime(elapsedBeforeStart)
+    }
+
+    private fun resetTimer() {
+        timerRunning = false
+        timerHandler.removeCallbacks(timerTick)
+        elapsedBeforeStart = 0L
+        timerStartedAt = 0L
+        lastLapElapsed = 0L
+        lapTimes.clear()
+        timerDisplay.text = "00:00.000"
+        renderLapHistory()
+    }
+
+    private fun recordLap() {
+        val elapsed = currentElapsed()
+        if (elapsed <= 0L) {
+            Toast.makeText(this, "Start the timer first.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        lapTimes.add(elapsed - lastLapElapsed)
+        lastLapElapsed = elapsed
+        renderLapHistory()
+    }
+
+    private fun renderLapHistory() {
+        if (!::lapHistory.isInitialized) return
+        lapHistory.removeAllViews()
+        if (lapTimes.isEmpty()) {
+            lapHistory.addView(text("No laps recorded yet.", 13, muted, false).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(12), 0, dp(12))
+            })
+            return
+        }
+        val best = lapTimes.minOrNull() ?: 0L
+        lapTimes.forEachIndexed { index, lap ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = rounded(tile, 12)
+            }
+            row.addView(text("LAP ${index + 1}", 14, white, true),
+                LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(text(formatTime(lap) + if (lap == best) "  BEST" else "",
+                14, if (lap == best) red else white, true))
+            lapHistory.addView(row, matchWrap().apply { bottomMargin = dp(7) })
+        }
+    }
+
+    private fun formatTime(ms: Long): String {
+        val minutes = ms / 60000
+        val seconds = (ms % 60000) / 1000
+        val millis = ms % 1000
+        return String.format(Locale.US, "%02d:%02d.%03d", minutes, seconds, millis)
     }
 
     private fun editField(
@@ -618,5 +786,10 @@ class MainActivity : Activity() {
         return View(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(width), 1)
         }
+    }
+
+    override fun onDestroy() {
+        timerHandler.removeCallbacks(timerTick)
+        super.onDestroy()
     }
 }
