@@ -72,8 +72,8 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
 
         // Keep content below the phone status bar.
-        window.statusBarColor = Color.BLACK
-        window.navigationBarColor = Color.BLACK
+        window.statusBarColor = Color.rgb(8, 9, 12)
+        window.navigationBarColor = Color.rgb(8, 9, 12)
 
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             window.setDecorFitsSystemWindows(true)
@@ -209,6 +209,42 @@ class MainActivity : Activity() {
             setStroke(dp(2), Color.rgb(125, 128, 133))
         }
 
+    // Layered graphite gradient used for the carbon-fiber racing surfaces.
+    // This is drawn natively, so no extra image asset is required.
+    private fun carbonPanel(radius: Int, accent: Boolean = false): GradientDrawable {
+        return GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            if (accent) {
+                intArrayOf(
+                    Color.rgb(48, 25, 30),
+                    Color.rgb(25, 19, 23),
+                    Color.rgb(15, 16, 20)
+                )
+            } else {
+                intArrayOf(
+                    Color.rgb(40, 43, 49),
+                    Color.rgb(24, 27, 32),
+                    Color.rgb(13, 15, 19)
+                )
+            }
+        ).apply {
+            cornerRadius = dp(radius).toFloat()
+            setStroke(dp(1), if (accent) red else Color.rgb(76, 82, 92))
+        }
+    }
+
+    private fun carbonButton(color: Int, radius: Int = 13): GradientDrawable {
+        val colors = if (color == red) {
+            intArrayOf(Color.rgb(255, 54, 72), Color.rgb(190, 8, 29), Color.rgb(112, 5, 20))
+        } else {
+            intArrayOf(Color.rgb(91, 98, 108), Color.rgb(48, 53, 61), Color.rgb(25, 28, 34))
+        }
+        return GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, colors).apply {
+            cornerRadius = dp(radius).toFloat()
+            setStroke(dp(1), if (color == red) Color.rgb(255, 90, 105) else Color.rgb(105, 112, 122))
+        }
+    }
+
     private fun matchWrap() =
         LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -226,7 +262,7 @@ class MainActivity : Activity() {
         // Main vertical layout
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(screenBg)
+            background = carbonPanel(0)
             setPadding(dp(14), dp(8), dp(14), dp(20))
         }
 
@@ -284,13 +320,13 @@ class MainActivity : Activity() {
             },
             LinearLayout.LayoutParams(0, -2, 1f)
         )
-        brandLine.addView(text("TRZ • 01", 10, red, true))
+        brandLine.addView(text("TRZ // CARBON", 10, red, true))
         root.addView(brandLine, matchWrap())
 
         // TRACKER / TIMER TABS
         val tabs = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = outline(edge, 15)
+            background = carbonPanel(15)
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }
         trackerTab = actionButton("TRACKER", red, white) { showTab(true) }
@@ -309,7 +345,7 @@ class MainActivity : Activity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(16), dp(14), dp(16))
-            background = outline(Color.rgb(48, 52, 60), 20)
+            background = carbonPanel(20)
         }
 
         trackerScreen.addView(card, matchWrap())
@@ -467,7 +503,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(14), dp(22), dp(14), dp(20))
-            background = outline(Color.rgb(48, 52, 60), 20)
+            background = carbonPanel(20)
             visibility = View.GONE
         }
 
@@ -512,8 +548,8 @@ class MainActivity : Activity() {
     private fun showTab(showTracker: Boolean) {
         trackerScreen.visibility = if (showTracker) View.VISIBLE else View.GONE
         timerScreen.visibility = if (showTracker) View.GONE else View.VISIBLE
-        trackerTab.background = rounded(if (showTracker) red else tile, 12)
-        timerTab.background = rounded(if (showTracker) tile else red, 12)
+        trackerTab.background = carbonButton(if (showTracker) red else tile, 12)
+        timerTab.background = carbonButton(if (showTracker) tile else red, 12)
     }
 
     private fun currentElapsed(): Long =
@@ -574,7 +610,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(12), dp(12), dp(12))
-                background = outline(Color.rgb(58, 63, 72), 11)
+                background = carbonPanel(11)
             }
             row.addView(text("LAP ${index + 1}", 14, white, true),
                 LinearLayout.LayoutParams(0, -2, 1f))
@@ -613,7 +649,7 @@ class MainActivity : Activity() {
                     android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             }
 
-            background = outline(Color.rgb(13, 15, 18), 11)
+            background = carbonPanel(11)
             setPadding(dp(14), 0, dp(14), 0)
         }
     }
@@ -628,7 +664,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(5), dp(13), dp(5), dp(11))
-            background = rounded(Color.rgb(34, 37, 44), 14)
+            background = carbonPanel(14)
         }
 
         box.addView(
@@ -642,7 +678,7 @@ class MainActivity : Activity() {
             textSize = 23f
             typeface = Typeface.MONOSPACE
             gravity = Gravity.CENTER
-            background = outline(Color.rgb(15, 17, 21), 10)
+            background = carbonPanel(10)
             setPadding(dp(3), 0, dp(3), 0)
         }
 
@@ -682,7 +718,7 @@ class MainActivity : Activity() {
             setTextColor(textColor)
             isAllCaps = true
             letterSpacing = 0.07f
-            background = rounded(color, 13)
+            background = carbonButton(color, 13)
             elevation = dp(3).toFloat()
             stateListAnimator = null
             setOnClickListener {
@@ -836,7 +872,7 @@ class MainActivity : Activity() {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(14), dp(12), dp(14), dp(12))
-                background = outline(Color.rgb(49, 54, 63), 13)
+                background = carbonPanel(13)
             }
 
             val recordTop = LinearLayout(this).apply {
