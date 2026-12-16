@@ -3,6 +3,14 @@ package com.trz.tracker
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.animation.ValueAnimator
+import android.animation.ObjectAnimator
+import android.view.animation.LinearInterpolator
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.text.Editable
+import android.text.TextWatcher
 import android.os.Bundle
 import android.graphics.Color
 import android.graphics.Typeface
@@ -11,19 +19,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
-import android.media.AudioRecord
-import android.media.AudioFormat
-import android.media.MediaRecorder
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
-import android.hardware.camera2.CameraManager
-import android.content.pm.PackageManager
-import android.os.Process
-import kotlin.math.abs
-import kotlin.math.sqrt
-import kotlin.math.log10
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -56,40 +51,11 @@ class MainActivity : Activity() {
     private lateinit var timerScreen: LinearLayout
     private lateinit var trackerTab: Button
     private lateinit var timerTab: Button
-    private lateinit var rpmTab: Button
-    private lateinit var rpmScreen: LinearLayout
-    private lateinit var rpmValue: TextView
-    private lateinit var rpmStatus: TextView
-    private lateinit var rpmPeak: TextView
-    private lateinit var rpmAverage: TextView
-    private lateinit var rpmSignal: TextView
-    private lateinit var rpmMinimum: TextView
-    private lateinit var rpmFrequency: TextView
-    private lateinit var rpmSpectrum: LinearLayout
-    private lateinit var rpmSavedHistory: LinearLayout
-    private var rpmPulsesPerRev = 1
-    @Volatile private var micCalibrationRequested = false
-    @Volatile private var micNoiseFloor = 0.0
-    private var rpmMinimumValue = Int.MAX_VALUE
-    private var rpmSavedValues = mutableListOf<String>()
-    private lateinit var flashControlsView: LinearLayout
-    private var rpmMode = "MICROPHONE"
-    private var rpmRunning = false
-    private var rpmPeakValue = 0
-    private var rpmSamples = mutableListOf<Int>()
-    private var audioRecord: AudioRecord? = null
-    private var rpmThread: Thread? = null
-    private var sensorManager: SensorManager? = null
-    private var accelerometer: Sensor? = null
-    private val vibrationSamples = ArrayDeque<Float>()
-    private var cameraManager: CameraManager? = null
-    private var cameraId: String? = null
-    private var strobeHz = 10
-    private var strobeOn = false
-    private val strobeHandler = android.os.Handler(android.os.Looper.getMainLooper())
-    private var strobeRunnable: Runnable? = null
     private lateinit var timerDisplay: TextView
     private lateinit var lapHistory: LinearLayout
+    private lateinit var speedGauge: SpeedGaugeView
+    private lateinit var splashStreaks: RacingStreakView
+    private var timerPulse: ObjectAnimator? = null
     private var timerRunning = false
     private var timerStartedAt = 0L
     private var elapsedBeforeStart = 0L
@@ -167,6 +133,17 @@ class MainActivity : Activity() {
             )
         )
 
+        // Animated diagonal racing light streaks over the startup artwork.
+        splashStreaks = RacingStreakView(this).apply { alpha = 0.78f }
+        splashRoot.addView(
+            splashStreaks,
+            android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        splashStreaks.start()
+
         val loading = TextView(this).apply {
             text = "INITIALIZING TRZ TRACKER..."
             textSize = 11f
@@ -213,6 +190,7 @@ class MainActivity : Activity() {
 
         android.os.Handler(mainLooper).postDelayed({
             @Suppress("DEPRECATION")
+            splashStreaks.stop()
             window.clearFlags(
                 android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN
             )
@@ -374,20 +352,23 @@ class MainActivity : Activity() {
             background = carbonPanel(15)
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }
-        trackerTab = actionButton("TRACKER", red, white) { showTab(0) }
-        timerTab = actionButton("TIMER", tile, white) { showTab(1) }
-        rpmTab = actionButton("RPM READER", tile, white) { showTab(2) }
+        trackerTab = actionButton("TRACKER", red, white) { showTab(true) }
+        timerTab = actionButton("TIMER", tile, white) { showTab(false) }
         tabs.addView(trackerTab, LinearLayout.LayoutParams(0, dp(48), 1f))
-        tabs.addView(spaceWidth(4))
+        tabs.addView(spaceWidth(6))
         tabs.addView(timerTab, LinearLayout.LayoutParams(0, dp(48), 1f))
-        tabs.addView(spaceWidth(4))
-        tabs.addView(rpmTab, LinearLayout.LayoutParams(0, dp(48), 1f))
         root.addView(tabs, matchWrap().apply { bottomMargin = dp(10) })
 
         trackerScreen = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
         root.addView(trackerScreen, matchWrap())
+
+        // LIVE animated speed dashboard, driven by the speed field and saved runs.
+        speedGauge = SpeedGaugeView(this)
+        trackerScreen.addView(speedGauge, matchWrap().apply {
+            bottomMargin = dp(10)
+        })
 
         // FORM CARD
         val card = LinearLayout(this).apply {
@@ -432,6 +413,14 @@ class MainActivity : Activity() {
         }, weighted())
 
         card.addView(metrics)
+
+        speed.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                speedGauge.animateTo(s?.toString()?.toFloatOrNull() ?: 0f)
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
 
         // OPTIONAL NOTE
         note = editField("NOTE / DESCRIPTION (optional)", false)
@@ -530,8 +519,7 @@ class MainActivity : Activity() {
         )
 
         buildTimerScreen()
-        buildRpmScreen()
-        showTab(0)
+        showTab(true)
     }
 
     private fun buildTimerScreen() {
@@ -581,468 +569,19 @@ class MainActivity : Activity() {
         renderLapHistory()
     }
 
-    private fun showTab(tab: Int) {
-        trackerScreen.visibility = if (tab == 0) View.VISIBLE else View.GONE
-        timerScreen.visibility = if (tab == 1) View.VISIBLE else View.GONE
-        rpmScreen.visibility = if (tab == 2) View.VISIBLE else View.GONE
-        trackerTab.background = carbonButton(if (tab == 0) red else tile, 12)
-        timerTab.background = carbonButton(if (tab == 1) red else tile, 12)
-        rpmTab.background = carbonButton(if (tab == 2) red else tile, 12)
-        if (tab != 2) stopRpmReading()
-    }
-
-    private fun buildRpmScreen() {
-        rpmScreen = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(18), dp(16), dp(18))
-            background = carbonPanel(22)
-            visibility = View.GONE
-        }
-        rpmScreen.addView(text("TRZ RPM READER", 22, white, true).apply {
-            gravity = Gravity.CENTER
-            letterSpacing = 0.08f
-        }, matchWrap())
-        rpmScreen.addView(text("PHONE-BASED MOTOR SPEED ESTIMATOR", 10, muted, true).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, dp(5), 0, dp(18))
-        }, matchWrap())
-
-        val modeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("MICROPHONE", "VIBRATION", "FLASH").forEachIndexed { index, mode ->
-            val label = when (mode) { "MICROPHONE" -> "MIC"; "VIBRATION" -> "VIBRATION"; else -> "FLASH" }
-            val b = actionButton(label, if (index == 0) red else tile, white) { selectRpmMode(mode) }
-            modeRow.addView(b, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
-                if (index > 0) leftMargin = dp(5)
-            })
-        }
-        rpmScreen.addView(modeRow, matchWrap())
-
-        val display = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            background = rounded(Color.rgb(15, 17, 21), 20)
-            setPadding(dp(12), dp(24), dp(12), dp(24))
-        }
-        display.addView(text("LIVE RPM", 13, silver, true).apply { gravity = Gravity.CENTER })
-        rpmValue = text("0 RPM", 42, red, true).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, dp(8))
-        }
-        display.addView(rpmValue, matchWrap())
-        rpmStatus = text("READY • SELECT A READING MODE", 11, muted, true).apply { gravity = Gravity.CENTER }
-        display.addView(rpmStatus, matchWrap())
-        rpmScreen.addView(display, matchWrap().apply { topMargin = dp(16); bottomMargin = dp(14) })
-
-        val stats = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = rounded(tile, 14); setPadding(dp(12), dp(12), dp(12), dp(12)) }
-        val statsTop = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        rpmPeak = text("MAX: 0", 13, white, true)
-        rpmMinimum = text("MIN: --", 13, white, true)
-        rpmAverage = text("AVG: 0", 13, white, true)
-        statsTop.addView(rpmPeak, LinearLayout.LayoutParams(0, -2, 1f))
-        statsTop.addView(rpmMinimum, LinearLayout.LayoutParams(0, -2, 1f))
-        statsTop.addView(rpmAverage, LinearLayout.LayoutParams(0, -2, 1f))
-        stats.addView(statsTop, matchWrap())
-        rpmSignal = text("SIGNAL: WAITING", 12, silver, true)
-        stats.addView(rpmSignal, matchWrap().apply { topMargin = dp(9) })
-        rpmFrequency = text("FREQUENCY: -- Hz", 12, silver, true)
-        stats.addView(rpmFrequency, matchWrap().apply { topMargin = dp(6) })
-        rpmScreen.addView(stats, matchWrap())
-
-        rpmScreen.addView(text("LIVE FREQUENCY SPECTRUM", 11, muted, true).apply {
-            setPadding(0, dp(14), 0, dp(5))
-        }, matchWrap())
-        rpmSpectrum = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.BOTTOM
-            background = rounded(Color.rgb(15, 17, 21), 10)
-            setPadding(dp(7), dp(7), dp(7), dp(7))
-        }
-        repeat(24) {
-            val bar = View(this).apply { setBackgroundColor(if (it == 8) red else Color.rgb(105, 116, 132)) }
-            rpmSpectrum.addView(bar, LinearLayout.LayoutParams(0, dp(3), 1f).apply { leftMargin = dp(1); rightMargin = dp(1) })
-        }
-        rpmScreen.addView(rpmSpectrum, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58)))
-
-        val scaleLabel = text("RPM SCALE: 1 SOUND PULSE / REV", 11, silver, true)
-        val scaleSpinner = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                (1..12).map { "$it pulse${if (it == 1) "" else "s"} / revolution" })
-            setSelection(0)
-            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    rpmPulsesPerRev = position + 1
-                    scaleLabel.text = "RPM SCALE: $rpmPulsesPerRev SOUND PULSE${if (rpmPulsesPerRev == 1) "" else "S"} / REV"
-                }
-                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
-            }
-        }
-        rpmScreen.addView(scaleLabel, matchWrap().apply { topMargin = dp(12) })
-        rpmScreen.addView(scaleSpinner, matchWrap())
-
-        val calibrationButton = actionButton("CALIBRATE NOISE (MOTOR OFF)", tile, white) {
-            if (rpmMode != "MICROPHONE") {
-                Toast.makeText(this, "Select MICROPHONE mode first.", Toast.LENGTH_SHORT).show()
-            } else if (!rpmRunning) {
-                Toast.makeText(this, "Tap START READING, then calibrate with the motor OFF.", Toast.LENGTH_SHORT).show()
-            } else {
-                micCalibrationRequested = true
-                rpmStatus.text = "CALIBRATING • KEEP MOTOR OFF AND STAY QUIET"
-            }
-        }
-        rpmScreen.addView(calibrationButton, matchWrap().apply { topMargin = dp(10) })
-
-        rpmScreen.addView(text("SAVED RPM READINGS", 13, silver, true).apply {
-            setPadding(0, dp(18), 0, dp(8))
-        }, matchWrap())
-        rpmSavedHistory = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        rpmScreen.addView(rpmSavedHistory, matchWrap())
-        val saveRpmButton = actionButton("SAVE CURRENT READING", red, white) { saveRpmReading() }
-        rpmScreen.addView(saveRpmButton, matchWrap().apply { topMargin = dp(10) })
-        val clearRpmButton = actionButton("CLEAR SAVED RPM READINGS", tile, white) { clearRpmReadings() }
-        rpmScreen.addView(clearRpmButton, matchWrap().apply { topMargin = dp(7) })
-        renderSavedRpmReadings()
-
-        val flashControls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(0, dp(14), 0, dp(4)) }
-        flashControlsView = flashControls
-        val flashLabel = text("FLASH STROBE RATE: 10 Hz", 13, silver, true)
-        val flashSlider = SeekBar(this).apply { max = 19; progress = 9; progressTintList = android.content.res.ColorStateList.valueOf(red); thumbTintList = android.content.res.ColorStateList.valueOf(red) }
-        flashSlider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { strobeHz = progress + 1; flashLabel.text = "FLASH STROBE RATE: $strobeHz Hz  •  ${strobeHz * 60} RPM"; if (rpmRunning && rpmMode == "FLASH") startStrobe() }
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-        })
-        flashControls.addView(flashLabel, matchWrap()); flashControls.addView(flashSlider, matchWrap())
-        rpmScreen.addView(flashControls, matchWrap())
-        val modeHint = text("MIC: audio-frequency estimate. VIBRATION: phone sensor estimate. FLASH: tune the strobe until a marked rotating part appears stationary. Results depend on motor, mounting and phone hardware.", 11, muted, false).apply { setPadding(0, dp(14), 0, dp(12)) }
-        rpmScreen.addView(modeHint, matchWrap())
-        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        controls.addView(actionButton("START READING", red, white) { startRpmReading(flashControls) }, LinearLayout.LayoutParams(0, dp(56), 1f))
-        controls.addView(spaceWidth(8))
-        controls.addView(actionButton("STOP", tile, white) { stopRpmReading(); rpmStatus.text = "READING STOPPED" }, LinearLayout.LayoutParams(0, dp(56), 1f))
-        rpmScreen.addView(controls, matchWrap())
-        root.addView(rpmScreen, matchWrap())
-        sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
-        accelerometer = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-        cameraManager = getSystemService(CAMERA_SERVICE) as CameraManager
-        cameraId = try { cameraManager?.cameraIdList?.firstOrNull { id -> cameraManager?.getCameraCharacteristics(id)?.get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true } } catch (_: Exception) { null }
-    }
-
-    private fun selectRpmMode(mode: String) {
-        stopRpmReading()
-        rpmMode = mode
-        rpmValue.text = "0 RPM"
-        rpmStatus.text = when (mode) {
-            "MICROPHONE" -> "MICROPHONE MODE • CALIBRATION ADVISED"
-            "VIBRATION" -> if (accelerometer == null) "ACCELEROMETER NOT AVAILABLE" else "VIBRATION MODE • PLACE PHONE SECURELY"
-            else -> if (cameraId == null) "PHONE FLASH NOT AVAILABLE" else "FLASH MODE • MANUAL STROBE TUNING"
-        }
-        flashControlsView.visibility = if (mode == "FLASH") View.VISIBLE else View.GONE
-    }
-
-    private fun startRpmReading(flashControls: LinearLayout) {
-        if (rpmRunning) return
-        rpmRunning = true
-        rpmPeakValue = 0
-        rpmMinimumValue = Int.MAX_VALUE
-        rpmSamples.clear()
-        micCalibrationRequested = false
-        rpmPeak.text = "MAX: 0"; rpmMinimum.text = "MIN: --"; rpmAverage.text = "AVG: 0"; rpmSignal.text = "SIGNAL: WAITING"
-        rpmFrequency.text = "FREQUENCY: -- Hz"
-        when (rpmMode) {
-            "MICROPHONE" -> {
-                if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                    rpmRunning = false
-                    requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 4101)
-                    rpmStatus.text = "ALLOW MICROPHONE, THEN TAP START AGAIN"
-                    return
-                }
-                startMicrophoneReader()
-            }
-            "VIBRATION" -> {
-                val sensor = accelerometer
-                if (sensor == null) { rpmRunning = false; rpmStatus.text = "NO ACCELEROMETER FOUND"; return }
-                vibrationSamples.clear()
-                sensorManager?.registerListener(vibrationListener, sensor, SensorManager.SENSOR_DELAY_GAME)
-                rpmStatus.text = "MEASURING VIBRATION • ESTIMATE"
-            }
-            else -> {
-                if (cameraId == null) { rpmRunning = false; rpmStatus.text = "NO FLASH AVAILABLE"; return }
-                if (checkSelfPermission(android.Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-                    rpmRunning = false
-                    requestPermissions(arrayOf(android.Manifest.permission.CAMERA), 4102)
-                    rpmStatus.text = "ALLOW CAMERA, THEN TAP START AGAIN"
-                    return
-                }
-                startStrobe()
-                rpmStatus.text = "STROBE ACTIVE • ${strobeHz * 60} RPM SETTING"
-                rpmValue.text = "${strobeHz * 60} RPM"
-                rpmSignal.text = "SIGNAL: MANUAL"
-            }
-        }
-    }
-
-    private fun startMicrophoneReader() {
-        val rate = 16000
-        val frameSize = 2048
-        val minSize = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        if (minSize <= 0) { rpmRunning = false; rpmStatus.text = "MICROPHONE INITIALIZATION FAILED"; return }
-        try {
-            val recorder = AudioRecord(MediaRecorder.AudioSource.MIC, rate, AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT, maxOf(minSize, frameSize * 4))
-            if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-                recorder.release(); rpmRunning = false; rpmStatus.text = "MICROPHONE NOT INITIALIZED"; return
-            }
-            audioRecord = recorder
-            recorder.startRecording()
-            rpmStatus.text = "LISTENING • PLACE PHONE NEAR MOTOR"
-            rpmThread = Thread {
-                Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
-                val buffer = ShortArray(frameSize)
-                var calibrationFrames = 0
-                var calibrationTotal = 0.0
-                while (rpmRunning && !Thread.currentThread().isInterrupted) {
-                    val count = recorder.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
-                    if (count == frameSize) {
-                        val samples = DoubleArray(frameSize)
-                        var sumSquares = 0.0
-                        var mean = 0.0
-                        for (i in 0 until frameSize) { val v = buffer[i].toDouble(); mean += v; sumSquares += v * v }
-                        mean /= frameSize
-                        val rms = sqrt(sumSquares / frameSize)
-                        if (micCalibrationRequested) {
-                            calibrationTotal += rms
-                            calibrationFrames++
-                            if (calibrationFrames >= 20) {
-                                micNoiseFloor = calibrationTotal / calibrationFrames
-                                micCalibrationRequested = false
-                                calibrationFrames = 0
-                                calibrationTotal = 0.0
-                                runOnUiThread { rpmStatus.text = "NOISE CALIBRATED • FLOOR ${micNoiseFloor.toInt()} • START MOTOR" }
-                            }
-                            continue
-                        }
-                        if (rms < maxOf(90.0, micNoiseFloor * 1.8)) {
-                            runOnUiThread { rpmStatus.text = "LOW AUDIO • MOVE PHONE CLOSER / CHECK MOTOR" }
-                            continue
-                        }
-                        for (i in 0 until frameSize) {
-                            val hann = 0.5 - 0.5 * kotlin.math.cos(2.0 * Math.PI * i / (frameSize - 1))
-                            samples[i] = (buffer[i].toDouble() - mean) * hann
-                        }
-                        val spectrum = calculateFftMagnitudes(samples)
-                        val binHz = rate.toDouble() / frameSize
-                        val minBin = (30.0 / binHz).toInt().coerceAtLeast(1)
-                        val maxBin = (1500.0 / binHz).toInt().coerceAtMost(spectrum.size - 2)
-                        var peakBin = 0
-                        var peakMagnitude = 0.0
-                        var totalMagnitude = 0.0
-                        for (bin in minBin..maxBin) {
-                            val magnitude = spectrum[bin]
-                            totalMagnitude += magnitude
-                            if (magnitude > peakMagnitude) { peakMagnitude = magnitude; peakBin = bin }
-                        }
-                        if (peakBin > 0 && peakMagnitude > 0.0) {
-                            val left = spectrum[peakBin - 1]
-                            val center = spectrum[peakBin]
-                            val right = spectrum[peakBin + 1]
-                            val denom = left - 2.0 * center + right
-                            val correction = if (abs(denom) > 1e-12) (0.5 * (left - right) / denom).coerceIn(-0.5, 0.5) else 0.0
-                            val frequency = (peakBin + correction) * binHz
-                            val rpm = (frequency * 60.0 / rpmPulsesPerRev).toInt()
-                            val concentration = (peakMagnitude / (totalMagnitude + 1e-9) * 100.0).toInt().coerceIn(0, 100)
-                            if (rpm in 300..120000) {
-                                val bars = (minBin..maxBin step maxOf(1, (maxBin - minBin) / 24)).take(24).map { spectrum[it] }
-                                runOnUiThread {
-                                    updateRpm(rpm, concentration)
-                                    rpmFrequency.text = String.format(Locale.US, "FREQUENCY: %.1f Hz  •  SCALE: %d", frequency, rpmPulsesPerRev)
-                                    updateSpectrumBars(bars)
-                                }
-                            } else {
-                                runOnUiThread { rpmStatus.text = "FREQUENCY FOUND • ADJUST RPM SCALE" }
-                            }
-                        }
-                    } else if (count < 0) {
-                        runOnUiThread { rpmStatus.text = "MICROPHONE READ ERROR: $count" }
-                        break
-                    }
-                }
-            }.also { it.start() }
-        } catch (e: Exception) {
-            rpmRunning = false
-            rpmStatus.text = "MICROPHONE ERROR: ${e.message ?: "UNAVAILABLE"}"
-        }
-    }
-
-    // In-place radix-2 Cooley-Tukey FFT. Returns the positive-frequency magnitudes.
-    private fun calculateFftMagnitudes(input: DoubleArray): DoubleArray {
-        val n = input.size
-        val real = input.copyOf()
-        val imag = DoubleArray(n)
-        var j = 0
-        for (i in 1 until n) {
-            var bit = n shr 1
-            while ((j and bit) != 0) { j = j xor bit; bit = bit shr 1 }
-            j = j xor bit
-            if (i < j) {
-                val temp = real[i]; real[i] = real[j]; real[j] = temp
-            }
-        }
-        var length = 2
-        while (length <= n) {
-            val angle = -2.0 * Math.PI / length
-            val wLenReal = kotlin.math.cos(angle)
-            val wLenImag = kotlin.math.sin(angle)
-            var base = 0
-            while (base < n) {
-                var wReal = 1.0
-                var wImag = 0.0
-                for (k in 0 until length / 2) {
-                    val even = base + k
-                    val odd = even + length / 2
-                    val oddReal = real[odd] * wReal - imag[odd] * wImag
-                    val oddImag = real[odd] * wImag + imag[odd] * wReal
-                    real[odd] = real[even] - oddReal
-                    imag[odd] = imag[even] - oddImag
-                    real[even] += oddReal
-                    imag[even] += oddImag
-                    val nextWReal = wReal * wLenReal - wImag * wLenImag
-                    wImag = wReal * wLenImag + wImag * wLenReal
-                    wReal = nextWReal
-                }
-                base += length
-            }
-            length = length shl 1
-        }
-        return DoubleArray(n / 2) { index -> sqrt(real[index] * real[index] + imag[index] * imag[index]) }
-    }
-
-    private fun updateSpectrumBars(values: List<Double>) {
-        if (!::rpmSpectrum.isInitialized) return
-        val maxValue = values.maxOrNull()?.coerceAtLeast(1.0) ?: 1.0
-        for (i in 0 until rpmSpectrum.childCount) {
-            val bar = rpmSpectrum.getChildAt(i)
-            val value = values.getOrNull(i) ?: 0.0
-            val height = dp(4 + (value / maxValue * 42).toInt())
-            bar.layoutParams = (bar.layoutParams as LinearLayout.LayoutParams).apply { this.height = height }
-            bar.setBackgroundColor(if (value / maxValue > 0.72) red else Color.rgb(105, 116, 132))
-        }
-        rpmSpectrum.requestLayout()
-    }
-
-    private val vibrationListener = object : SensorEventListener {
-        private var lastUpdate = 0L
-        override fun onSensorChanged(event: SensorEvent) {
-            if (!rpmRunning || rpmMode != "VIBRATION") return
-            val now = System.currentTimeMillis()
-            val magnitude = kotlin.math.sqrt(event.values[0]*event.values[0] + event.values[1]*event.values[1] + event.values[2]*event.values[2])
-            vibrationSamples.addLast(magnitude)
-            while (vibrationSamples.size > 128) vibrationSamples.removeFirst()
-            if (now - lastUpdate < 500 || vibrationSamples.size < 64) return
-            lastUpdate = now
-            val values = vibrationSamples.toList()
-            val mean = values.average()
-            val centered = values.map { it - mean }
-            var bestLag = 0; var best = 0.0
-            for (lag in 2..minOf(40, centered.size / 2)) {
-                var corr = 0.0; var energy = 0.0
-                for (i in 0 until centered.size - lag) { corr += centered[i] * centered[i + lag]; energy += centered[i] * centered[i] }
-                val score = if (energy > 0) corr / energy else 0.0
-                if (score > best) { best = score; bestLag = lag }
-            }
-            if (bestLag > 0 && best > 0.25) updateRpm((100.0 / bestLag * 60).toInt(), (best * 100).toInt().coerceIn(0,100))
-        }
-        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
-    }
-
-    private fun updateRpm(value: Int, signal: Int) {
-        if (!rpmRunning || value <= 0) return
-        rpmValue.text = String.format(Locale.US, "%,d RPM", value)
-        rpmPeakValue = maxOf(rpmPeakValue, value)
-        rpmMinimumValue = minOf(rpmMinimumValue, value)
-        rpmSamples.add(value); if (rpmSamples.size > 120) rpmSamples.removeAt(0)
-        rpmPeak.text = String.format(Locale.US, "MAX: %,d", rpmPeakValue)
-        rpmMinimum.text = String.format(Locale.US, "MIN: %,d", rpmMinimumValue)
-        rpmAverage.text = String.format(Locale.US, "AVG: %,d", rpmSamples.average().toInt())
-        rpmSignal.text = if (signal >= 35) "SIGNAL LOCKED • $signal%" else "WEAK SIGNAL • $signal%"
-        rpmStatus.text = if (signal >= 35) "LIVE FFT ESTIMATE • CHECK SCALE CALIBRATION" else "SEARCHING FOR A STRONGER MOTOR TONE"
-    }
-
-    private fun saveRpmReading() {
-        val value = rpmValue.text.toString().replace(",", "").substringBefore(" ").toIntOrNull() ?: 0
-        if (value <= 0) {
-            Toast.makeText(this, "No RPM reading to save yet.", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(java.util.Date())
-        val record = "$stamp | ${String.format(Locale.US, "%,d", value)} RPM | MAX ${String.format(Locale.US, "%,d", rpmPeakValue)} | AVG ${if (rpmSamples.isEmpty()) value else rpmSamples.average().toInt()} | $rpmMode"
-        rpmSavedValues.add(0, record)
-        while (rpmSavedValues.size > 50) rpmSavedValues.removeAt(rpmSavedValues.lastIndex)
-        prefs.edit().putString("rpm_saved", JSONArray(rpmSavedValues).toString()).apply()
-        renderSavedRpmReadings()
-        Toast.makeText(this, "RPM reading saved.", Toast.LENGTH_SHORT).show()
-    }
-
-    private fun clearRpmReadings() {
-        AlertDialog.Builder(this)
-            .setTitle("Clear saved RPM readings?")
-            .setMessage("This will delete all saved RPM measurements on this device.")
-            .setNegativeButton("CANCEL", null)
-            .setPositiveButton("CLEAR") { _, _ ->
-                rpmSavedValues.clear()
-                prefs.edit().remove("rpm_saved").apply()
-                renderSavedRpmReadings()
-            }.show()
-    }
-
-    private fun renderSavedRpmReadings() {
-        if (!::rpmSavedHistory.isInitialized) return
-        rpmSavedHistory.removeAllViews()
-        val saved = try { JSONArray(prefs.getString("rpm_saved", "[]")) } catch (_: Exception) { JSONArray() }
-        rpmSavedValues.clear()
-        for (i in 0 until saved.length()) rpmSavedValues.add(saved.optString(i))
-        if (rpmSavedValues.isEmpty()) {
-            rpmSavedHistory.addView(text("No saved measurements yet.", 11, muted, false).apply { gravity = Gravity.CENTER })
-            return
-        }
-        rpmSavedValues.take(10).forEach { item ->
-            rpmSavedHistory.addView(text(item, 10, white, false).apply {
-                setPadding(dp(10), dp(9), dp(10), dp(9))
-                background = rounded(Color.rgb(31, 34, 40), 8)
-            }, matchWrap().apply { bottomMargin = dp(5) })
-        }
-        if (rpmSavedValues.size > 10) rpmSavedHistory.addView(text("+ ${rpmSavedValues.size - 10} older readings saved", 10, muted, false))
-    }
-
-    private fun startStrobe() {
-        stopStrobe()
-        val id = cameraId ?: return
-        val halfPeriod = (500L / strobeHz).coerceAtLeast(20L)
-        var on = false
-        strobeRunnable = object : Runnable {
-            override fun run() {
-                if (!rpmRunning || rpmMode != "FLASH") return
-                on = !on
-                try { cameraManager?.setTorchMode(id, on) } catch (_: Exception) {}
-                strobeHandler.postDelayed(this, if (on) halfPeriod else halfPeriod)
-            }
-        }
-        strobeHandler.post(strobeRunnable!!)
-    }
-
-    private fun stopStrobe() {
-        strobeRunnable?.let { strobeHandler.removeCallbacks(it) }
-        strobeRunnable = null
-        try { cameraId?.let { cameraManager?.setTorchMode(it, false) } } catch (_: Exception) {}
-    }
-
-    private fun stopRpmReading() {
-        rpmRunning = false
-        rpmThread?.interrupt(); rpmThread = null
-        try { audioRecord?.stop() } catch (_: Exception) {}
-        try { audioRecord?.release() } catch (_: Exception) {}
-        audioRecord = null
-        sensorManager?.unregisterListener(vibrationListener)
-        stopStrobe()
+    private fun showTab(showTracker: Boolean) {
+        val incoming = if (showTracker) trackerScreen else timerScreen
+        val outgoing = if (showTracker) timerScreen else trackerScreen
+        outgoing.animate().cancel()
+        incoming.animate().cancel()
+        outgoing.visibility = View.GONE
+        incoming.visibility = View.VISIBLE
+        incoming.alpha = 0f
+        incoming.translationX = if (showTracker) -dp(14).toFloat() else dp(14).toFloat()
+        incoming.animate().alpha(1f).translationX(0f).setDuration(240L)
+            .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        trackerTab.background = carbonButton(if (showTracker) red else tile, 12)
+        timerTab.background = carbonButton(if (showTracker) tile else red, 12)
     }
 
     private fun currentElapsed(): Long =
@@ -1053,6 +592,16 @@ class MainActivity : Activity() {
         if (timerRunning) return
         timerStartedAt = android.os.SystemClock.elapsedRealtime()
         timerRunning = true
+        timerPulse?.cancel()
+        timerPulse = ObjectAnimator.ofFloat(timerDisplay, View.SCALE_X, 1f, 1.035f, 1f).apply {
+            duration = 850L
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+            start()
+        }
+        timerDisplay.animate().scaleY(1.035f).setDuration(850L).withEndAction {
+            timerDisplay.animate().scaleY(1f).setDuration(850L).start()
+        }.start()
         timerHandler.removeCallbacks(timerTick)
         timerHandler.post(timerTick)
     }
@@ -1061,12 +610,16 @@ class MainActivity : Activity() {
         if (!timerRunning) return
         elapsedBeforeStart = currentElapsed()
         timerRunning = false
+        timerPulse?.cancel()
+        timerDisplay.animate().scaleX(1f).scaleY(1f).setDuration(160L).start()
         timerHandler.removeCallbacks(timerTick)
         timerDisplay.text = formatTime(elapsedBeforeStart)
     }
 
     private fun resetTimer() {
         timerRunning = false
+        timerPulse?.cancel()
+        timerDisplay.animate().scaleX(1f).scaleY(1f).setDuration(160L).start()
         timerHandler.removeCallbacks(timerTick)
         elapsedBeforeStart = 0L
         timerStartedAt = 0L
@@ -1294,7 +847,12 @@ class MainActivity : Activity() {
         duration.text.clear()
         note.text.clear()
 
+        speedGauge.animateTo(s ?: 0f)
         renderHistory()
+        val savedCard = history.getChildAt(0)
+        savedCard?.alpha = 0f
+        savedCard?.translationY = dp(18).toFloat()
+        savedCard?.animate()?.alpha(1f)?.translationY(0f)?.setDuration(360L)?.start()
 
         Toast.makeText(
             this,
@@ -1361,6 +919,7 @@ class MainActivity : Activity() {
             } km/h"
 
         totalRuns.text = "RUNS: ${data.length()}"
+        speedGauge.animateTo(if (hasSpeed) best.toFloat() else 0f)
 
         if (data.length() == 0) {
             history.addView(
@@ -1467,6 +1026,80 @@ class MainActivity : Activity() {
         }
     }
 
+    // Compact animated speed gauge for the live performance dashboard.
+    private inner class SpeedGaugeView(context: android.content.Context) : View(context) {
+        private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(62, 66, 74); style = Paint.Style.STROKE; strokeWidth = dp(7).toFloat(); strokeCap = Paint.Cap.ROUND
+        }
+        private val active = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = red; style = Paint.Style.STROKE; strokeWidth = dp(7).toFloat(); strokeCap = Paint.Cap.ROUND
+        }
+        private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = silver; textSize = dp(10).toFloat(); typeface = Typeface.DEFAULT_BOLD; letterSpacingCompat() }
+        private val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = white; textSize = dp(24).toFloat(); typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD) }
+        private val arc = RectF()
+        private var displayed = 0f
+        private var animator: ValueAnimator? = null
+        init { setLayerType(View.LAYER_TYPE_SOFTWARE, null) }
+        fun animateTo(value: Float) {
+            val target = value.coerceIn(0f, 60f)
+            animator?.cancel()
+            animator = ValueAnimator.ofFloat(displayed, target).apply {
+                duration = 420L; interpolator = android.view.animation.DecelerateInterpolator()
+                addUpdateListener { displayed = it.animatedValue as Float; invalidate() }
+                start()
+            }
+        }
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), dp(82))
+        }
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val left = dp(14).toFloat(); val top = dp(9).toFloat()
+            val right = width - dp(14).toFloat(); val bottom = height - dp(7).toFloat()
+            arc.set(left, top, right, bottom + dp(24))
+            canvas.drawRoundRect(RectF(0f, 0f, width.toFloat(), height.toFloat()), dp(16).toFloat(), dp(16).toFloat(), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(22,24,29) })
+            val cx = width / 2f; val cy = height - dp(7).toFloat()
+            val radius = minOf(width * 0.30f, height * 0.70f)
+            arc.set(cx-radius, cy-radius, cx+radius, cy+radius)
+            canvas.drawArc(arc, 180f, 180f, false, track)
+            canvas.drawArc(arc, 180f, 180f * (displayed / 60f), false, active)
+            val label = "LIVE PERFORMANCE  •  SPEED"
+            canvas.drawText(label, dp(14).toFloat(), dp(22).toFloat(), labelPaint)
+            val value = String.format(Locale.US, "%.1f km/h", displayed)
+            val tw = valuePaint.measureText(value)
+            canvas.drawText(value, (width - tw) / 2f, height - dp(13).toFloat(), valuePaint)
+        }
+        private fun Paint.letterSpacingCompat() { /* kept native-compatible across Android versions */ }
+    }
+
+    // Animated red diagonal streaks used on the splash screen.
+    private inner class RacingStreakView(context: android.content.Context) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = red; alpha = 150 }
+        private var offset = 0f
+        private var animator: ValueAnimator? = null
+        fun start() {
+            animator?.cancel()
+            animator = ValueAnimator.ofFloat(0f, dp(180).toFloat()).apply {
+                duration = 1150L; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
+                addUpdateListener { offset = it.animatedValue as Float; invalidate() }
+                start()
+            }
+        }
+        fun stop() { animator?.cancel(); animator = null }
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val spacing = dp(92).toFloat()
+            var x = -height.toFloat() - spacing + offset
+            while (x < width + height) {
+                val path = android.graphics.Path().apply {
+                    moveTo(x, 0f); lineTo(x + dp(18), 0f); lineTo(x + height * 0.55f, height.toFloat()); lineTo(x + height * 0.55f - dp(18), height.toFloat()); close()
+                }
+                canvas.drawPath(path, paint)
+                x += spacing
+            }
+        }
+    }
+
     private fun text(
         value: String,
         size: Int,
@@ -1493,7 +1126,9 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         timerHandler.removeCallbacks(timerTick)
-        stopRpmReading()
+        timerPulse?.cancel()
+        if (::splashStreaks.isInitialized) splashStreaks.stop()
         super.onDestroy()
     }
+
 }
